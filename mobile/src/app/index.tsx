@@ -1,5 +1,6 @@
 import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
@@ -15,7 +16,26 @@ const STATS = [
   { label: 'Speed', value: '0 km/h' },
 ] as const;
 
+function showTripAlert(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n\n${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+}
+
 export default function HomeScreen() {
+  const [isTracking, setIsTracking] = useState(false);
+
+  function handleTripPress() {
+    const nextIsTracking = !isTracking;
+    setIsTracking(nextIsTracking);
+    showTripAlert(
+      nextIsTracking ? 'Trip started' : 'Trip stopped',
+      nextIsTracking ? 'Tracking has begun.' : 'Tracking has ended.',
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -42,16 +62,22 @@ export default function HomeScreen() {
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Current Trip</Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Not started</Text>
+              <View style={[styles.badge, isTracking && styles.badgeActive]}>
+                <Text style={[styles.badgeText, isTracking && styles.badgeTextActive]}>
+                  {isTracking ? 'In progress' : 'Not started'}
+                </Text>
               </View>
             </View>
 
             <RouteMark />
 
-            <Text style={styles.readyTitle}>Ready to Go?</Text>
+            <Text style={styles.readyTitle}>
+              {isTracking ? 'Trip in progress' : 'Ready to Go?'}
+            </Text>
             <Text style={styles.readySubtitle}>
-              Start a trip to begin tracking{'\n'}your journey.
+              {isTracking
+                ? 'Stop the trip when you arrive.'
+                : 'Start a trip to begin tracking\nyour journey.'}
             </Text>
 
             <View style={styles.stats}>
@@ -65,14 +91,23 @@ export default function HomeScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Start Trip"
-              style={({ pressed }) => [styles.startButton, pressed && styles.startButtonPressed]}>
+              accessibilityLabel={isTracking ? 'Stop Trip' : 'Start Trip'}
+              onPress={handleTripPress}
+              style={({ pressed }) => [
+                styles.startButton,
+                isTracking && styles.stopButton,
+                pressed && (isTracking ? styles.stopButtonPressed : styles.startButtonPressed),
+              ]}>
               <SymbolView
-                name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                name={
+                  isTracking
+                    ? { ios: 'stop.fill', android: 'stop', web: 'stop' }
+                    : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }
+                }
                 tintColor="#FFFFFF"
                 size={16}
               />
-              <Text style={styles.startButtonText}>Start Trip</Text>
+              <Text style={styles.startButtonText}>{isTracking ? 'Stop Trip' : 'Start Trip'}</Text>
             </Pressable>
           </View>
 
@@ -237,6 +272,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  badgeActive: {
+    backgroundColor: TripColors.greenSoft,
+  },
+  badgeTextActive: {
+    color: TripColors.green,
+  },
   routeCircle: {
     width: 116,
     height: 116,
@@ -331,6 +372,12 @@ const styles = StyleSheet.create({
   },
   startButtonPressed: {
     backgroundColor: '#16653C',
+  },
+  stopButton: {
+    backgroundColor: '#B42318',
+  },
+  stopButtonPressed: {
+    backgroundColor: '#912018',
   },
   startButtonText: {
     color: '#FFFFFF',
