@@ -61,5 +61,20 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
+export const BottomTabInset = Platform.select({ ios: 50, android: 80, web: 72 }) ?? 0;
 export const MaxContentWidth = 800;
+
+/** Colors taken from the trip tracker landing screen. */
+export const TripColors = {
+  background: '#F3F5F7',
+  card: '#FFFFFF',
+  text: '#151B28',
+  muted: '#8B95A8',
+  green: '#1B7A48',
+  greenSoft: '#E7F6EE',
+  stat: '#F3F5F7',
+  badge: '#F1F3F5',
+  divider: '#EEF1F4',
+  avatar: '#F4F6F8',
+  avatarBorder: '#E6E9EE',
+} as const;

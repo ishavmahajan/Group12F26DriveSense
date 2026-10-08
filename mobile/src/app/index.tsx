@@ -1,98 +1,386 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+const RECENT_TRIPS = [
+  { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
+  { id: 'evening', title: 'Evening Drive', meta: 'Oct 6 · 8.7 km · 18 min' },
+] as const;
+
+const STATS = [
+  { label: 'Distance', value: '0.0 km' },
+  { label: 'Duration', value: '00:00' },
+  { label: 'Speed', value: '0 km/h' },
+] as const;
 
 export default function HomeScreen() {
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.screen}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}>
+          <View style={styles.header}>
+            <View style={styles.headerCopy}>
+              <Text style={styles.kicker}>Trip Tracker</Text>
+              <Text style={styles.title}>My Trips</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}>
+              <SymbolView
+                name={{ ios: 'person.fill', android: 'person', web: 'person' }}
+                tintColor={TripColors.muted}
+                size={20}
+              />
+            </Pressable>
+          </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Current Trip</Text>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>Not started</Text>
+              </View>
+            </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+            <RouteMark />
 
-        {Platform.OS === 'web' && <WebBadge />}
+            <Text style={styles.readyTitle}>Ready to Go?</Text>
+            <Text style={styles.readySubtitle}>
+              Start a trip to begin tracking{'\n'}your journey.
+            </Text>
+
+            <View style={styles.stats}>
+              {STATS.map((stat) => (
+                <View key={stat.label} style={styles.stat}>
+                  <Text style={styles.statValue}>{stat.value}</Text>
+                  <Text style={styles.statLabel}>{stat.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Start Trip"
+              style={({ pressed }) => [styles.startButton, pressed && styles.startButtonPressed]}>
+              <SymbolView
+                name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                tintColor="#FFFFFF"
+                size={16}
+              />
+              <Text style={styles.startButtonText}>Start Trip</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Recent Trips</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View all trips"
+                style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}>
+                <Text style={styles.viewAllText}>View All</Text>
+                <SymbolView
+                  name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                  tintColor={TripColors.green}
+                  size={12}
+                />
+              </Pressable>
+            </View>
+
+            {RECENT_TRIPS.map((trip, index) => (
+              <View key={trip.id}>
+                {index > 0 ? <View style={styles.separator} /> : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={trip.title}
+                  style={({ pressed }) => [styles.tripRow, pressed && styles.pressed]}>
+                  <View style={styles.tripIcon}>
+                    <SymbolView
+                      name={{ ios: 'car.fill', android: 'directions_car', web: 'directions_car' }}
+                      tintColor={TripColors.green}
+                      size={20}
+                    />
+                  </View>
+                  <View style={styles.tripCopy}>
+                    <Text style={styles.tripTitle}>{trip.title}</Text>
+                    <Text style={styles.tripMeta}>{trip.meta}</Text>
+                  </View>
+                  <SymbolView
+                    name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                    tintColor="#C5CAD3"
+                    size={14}
+                  />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
+  );
+}
+
+function RouteMark() {
+  return (
+    <View style={styles.routeCircle}>
+      <View style={styles.routeCurveTop} />
+      <View style={styles.routeCurveBottom} />
+      <SymbolView
+        name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }}
+        tintColor={TripColors.green}
+        size={26}
+        style={styles.pinStart}
+      />
+      <SymbolView
+        name={{ ios: 'mappin', android: 'location_on', web: 'location_on' }}
+        tintColor={TripColors.green}
+        size={26}
+        style={styles.pinEnd}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    backgroundColor: TripColors.background,
   },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
+  },
+  content: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: Spacing.two,
+    paddingBottom: BottomTabInset + Spacing.four,
     gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
-  heroSection: {
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    justifyContent: 'space-between',
+    paddingTop: Spacing.one,
+    paddingBottom: Spacing.one,
   },
-  title: {
-    textAlign: 'center',
+  headerCopy: {
+    gap: 2,
   },
-  code: {
+  kicker: {
+    color: '#9AA3B5',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 1.4,
     textTransform: 'uppercase',
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  title: {
+    color: TripColors.text,
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: TripColors.avatar,
+    borderWidth: 1,
+    borderColor: TripColors.avatarBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    backgroundColor: TripColors.card,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 18,
+    ...Platform.select({
+      web: {
+        boxShadow: '0 10px 30px rgba(21, 27, 40, 0.06)',
+      },
+      default: {
+        shadowColor: '#151B28',
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.06,
+        shadowRadius: 18,
+        elevation: 3,
+      },
+    }),
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardTitle: {
+    color: TripColors.text,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  badge: {
+    backgroundColor: TripColors.badge,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  badgeText: {
+    color: '#8B95A8',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  routeCircle: {
+    width: 116,
+    height: 116,
+    borderRadius: 58,
+    backgroundColor: TripColors.greenSoft,
+    alignSelf: 'center',
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  routeCurveTop: {
+    position: 'absolute',
+    left: 38,
+    top: 40,
+    width: 28,
+    height: 22,
+    borderTopWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderColor: TripColors.green,
+    borderTopRightRadius: 16,
+  },
+  routeCurveBottom: {
+    position: 'absolute',
+    left: 50,
+    top: 60,
+    width: 28,
+    height: 22,
+    borderBottomWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderColor: TripColors.green,
+    borderBottomLeftRadius: 16,
+  },
+  pinStart: {
+    position: 'absolute',
+    left: 22,
+    top: 62,
+  },
+  pinEnd: {
+    position: 'absolute',
+    right: 22,
+    top: 24,
+  },
+  readyTitle: {
+    color: TripColors.text,
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '700',
+    textAlign: 'center',
+    letterSpacing: -0.4,
+    marginTop: 8,
+  },
+  readySubtitle: {
+    color: TripColors.muted,
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  stats: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 20,
+  },
+  stat: {
+    flex: 1,
+    backgroundColor: TripColors.stat,
+    borderRadius: 14,
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    gap: 2,
+  },
+  statValue: {
+    color: TripColors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  statLabel: {
+    color: TripColors.muted,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  startButton: {
+    marginTop: 16,
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: TripColors.green,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  startButtonPressed: {
+    backgroundColor: '#16653C',
+  },
+  startButtonText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  viewAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  viewAllText: {
+    color: TripColors.green,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: TripColors.divider,
+    marginLeft: 60,
+  },
+  tripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  tripIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: TripColors.greenSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tripCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  tripTitle: {
+    color: TripColors.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  tripMeta: {
+    color: TripColors.muted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });
