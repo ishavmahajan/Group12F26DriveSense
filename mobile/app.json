@@ -32,6 +32,12 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+         "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow DriveSense to access your location while using the app."
+        }
       ]
     ],
     "experiments": {
