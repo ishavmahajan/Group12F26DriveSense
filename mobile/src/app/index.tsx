@@ -10,12 +10,6 @@ const RECENT_TRIPS = [
   { id: 'evening', title: 'Evening Drive', meta: 'Oct 6 · 8.7 km · 18 min' },
 ] as const;
 
-const STATS = [
-  { label: 'Distance', value: '0.0 km' },
-  { label: 'Duration', value: '00:00' },
-  { label: 'Speed', value: '0 km/h' },
-] as const;
-
 function showTripAlert(title: string, message: string) {
   if (Platform.OS === 'web') {
     window.alert(`${title}\n\n${message}`);
@@ -25,7 +19,7 @@ function showTripAlert(title: string, message: string) {
 }
 
 export default function HomeScreen() {
-  const { isRecording, permissionDenied, canAskAgain, readings, toggleRecording } =
+  const { isRecording, permissionDenied, canAskAgain, readings, stats, toggleRecording } =
     useTripSession();
 
   async function handleTripPress() {
@@ -75,7 +69,7 @@ export default function HomeScreen() {
               <Text style={styles.cardTitle}>Current Trip</Text>
               <View style={[styles.badge, isRecording && styles.badgeActive]}>
                 <Text style={[styles.badgeText, isRecording && styles.badgeTextActive]}>
-                  {isRecording ? 'In progress' : 'Not started'}
+                  {isRecording ? 'Recording' : 'Not started'}
                 </Text>
               </View>
             </View>
@@ -87,7 +81,7 @@ export default function HomeScreen() {
             </Text>
             <Text style={styles.readySubtitle}>
               {isRecording
-                ? 'Stop the trip when you arrive.'
+                ? `Elapsed ${stats.duration}. Stop the trip when you arrive.`
                 : 'Start a trip to begin tracking\nyour journey.'}
             </Text>
                 {permissionDenied ? (
@@ -108,7 +102,13 @@ export default function HomeScreen() {
   </Text>
 ) : null}
             <View style={styles.stats}>
-              {STATS.map((stat) => (
+              {(
+                [
+                  { label: 'Distance', value: stats.distance },
+                  { label: 'Duration', value: stats.duration },
+                  { label: 'Speed', value: stats.speed },
+                ] as const
+              ).map((stat) => (
                 <View key={stat.label} style={styles.stat}>
                   <Text style={styles.statValue}>{stat.value}</Text>
                   <Text style={styles.statLabel}>{stat.label}</Text>
