@@ -86,6 +86,9 @@ export function useGpsCapture() {
         },
       );
     } catch (error) {
+      // Tested on Expo web (macOS / Chrome): watchPositionAsync throws when
+      // location is unavailable. isRecording stays false and no watcher is left.
+      // Physical-device GPS start was not re-run for this change.
       subscriptionRef.current = null;
       setIsRecording(false);
       throw error;
