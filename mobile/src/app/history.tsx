@@ -1,20 +1,17 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HistoryLoading, HistoryMessage, HistoryRefreshError } from '@/components/history-state';
 import { TripListItem } from '@/components/trip-list-item';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
-import { useCompletedTrips, type CompletedTripsStatus } from '@/hooks/use-completed-trips';
-
-// Short status line under the title. AB#27 adds full loading, empty and error
-// states plus pull-to-refresh.
-function statusText(status: CompletedTripsStatus, count: number): string {
-  if (status === 'loading') return 'Loading trips…';
-  if (status === 'error') return 'Could not load trips.';
-  return `${count} completed ${count === 1 ? 'trip' : 'trips'}`;
-}
+import { useCompletedTrips } from '@/hooks/use-completed-trips';
 
 export default function HistoryScreen() {
-  const { trips, status } = useCompletedTrips();
+  const { trips, status, refreshing, reload, refresh } = useCompletedTrips();
+  const hasTrips = trips.length > 0;
+  // A first load or "Try again" shows the full loading state instead of the
+  // pull-to-refresh spinner
+  const firstLoad = status === 'loading' && !hasTrips;
 
   return (
     <View style={styles.screen}>
@@ -28,8 +25,41 @@ export default function HistoryScreen() {
             <View style={styles.header}>
               <Text style={styles.kicker}>Trip Tracker</Text>
               <Text style={styles.title}>History</Text>
-              <Text style={styles.subtitle}>{statusText(status, trips.length)}</Text>
+              {hasTrips ? (
+                <Text style={styles.subtitle}>
+                  {trips.length} completed {trips.length === 1 ? 'trip' : 'trips'}
+                </Text>
+              ) : null}
+              {hasTrips && status === 'error' ? <HistoryRefreshError onRetry={refresh} /> : null}
             </View>
+          }
+          ListEmptyComponent={
+            firstLoad ? (
+              <HistoryLoading />
+            ) : status === 'error' ? (
+              <HistoryMessage
+                icon={{ ios: 'wifi.exclamationmark', android: 'cloud_off', web: 'cloud_off' }}
+                tone="error"
+                title="Couldn't load trips"
+                message="Check your connection and try again."
+                action={{ label: 'Try again', onPress: reload }}
+              />
+            ) : (
+              <HistoryMessage
+                icon={{ ios: 'car.fill', android: 'directions_car', web: 'directions_car' }}
+                title="No trips yet"
+                message="Your completed trips will show up here after you finish a drive."
+              />
+            )
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              enabled={!firstLoad}
+              colors={[TripColors.green]}
+              tintColor={TripColors.green}
+            />
           }
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
@@ -52,6 +82,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
+    // Lets the empty, loading and error states fill the screen below the header
+    flexGrow: 1,
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
