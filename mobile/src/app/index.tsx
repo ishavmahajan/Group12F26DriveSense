@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useLocationPermission } from '@/hooks/use-location-permission';
+import { useGpsCapture } from '@/hooks/use-gps-capture';
 
 const RECENT_TRIPS = [
   { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
@@ -30,24 +31,34 @@ export default function HomeScreen() {
 
 const { requestPermission, canAskAgain } = useLocationPermission();
 const [permissionDenied, setPermissionDenied] = useState(false);
+const { readings, startCapture, stopCapture } = useGpsCapture();
 
   async function handleTripPress() {
-  // Only ask for permission when STARTING a trip, not when stopping
-  if (!isTracking) {
-    const granted = await requestPermission();
-    if (!granted) {
-      setPermissionDenied(true); // show the message and do NOT start recording
-      return;
-    }
-    setPermissionDenied(false);
+  // STOP: end GPS capture first, then update the screen
+  if (isTracking) {
+    stopCapture();
+    setIsTracking(false);
+    showTripAlert('Trip stopped', `Tracking has ended. ${readings.length} GPS readings captured.`);
+    return;
   }
 
-  const nextIsTracking = !isTracking;
-  setIsTracking(nextIsTracking);
-  showTripAlert(
-    nextIsTracking ? 'Trip started' : 'Trip stopped',
-    nextIsTracking ? 'Tracking has begun.' : 'Tracking has ended.',
-  );
+  // START: permission first
+  const granted = await requestPermission();
+  if (!granted) {
+    setPermissionDenied(true); // show the message and do NOT start recording
+    return;
+  }
+  setPermissionDenied(false);
+
+  // Then start capturing GPS. If the phone's location is switched off, this can fail.
+  try {
+    await startCapture();
+  } catch {
+    showTripAlert('Could not start GPS', 'Make sure location services are turned on, then try again.');
+    return;
+  }
+  setIsTracking(true);
+  showTripAlert('Trip started', 'GPS capture has begun.');
 }
 
   return (
@@ -99,6 +110,15 @@ const [permissionDenied, setPermissionDenied] = useState(false);
     {canAskAgain
       ? 'Tap Start Trip and allow location access.'
       : 'Turn on location for DriveSense in your phone settings, then try again.'}
+  </Text>
+) : null}
+
+{readings.length > 0 ? (
+  <Text style={styles.captureInfo}>
+    GPS readings: {readings.length}
+    {'\n'}
+    Last: {readings[readings.length - 1].latitude.toFixed(5)},{' '}
+    {readings[readings.length - 1].longitude.toFixed(5)}
   </Text>
 ) : null}
             <View style={styles.stats}>
@@ -456,6 +476,15 @@ const styles = StyleSheet.create({
   textAlign: 'center',
   marginTop: 12,
 },
+
+captureInfo: {
+  color: TripColors.muted,
+  fontSize: 13,
+  lineHeight: 19,
+  textAlign: 'center',
+  marginTop: 12,
+},
+
   pressed: {
     opacity: 0.7,
   },
