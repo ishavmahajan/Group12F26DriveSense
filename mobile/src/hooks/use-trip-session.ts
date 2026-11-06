@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture';
 import { useLocationPermission } from '@/hooks/use-location-permission';
@@ -16,7 +16,9 @@ export function useTripSession() {
   const { readings, startedAt, endedAt, isRecording, startCapture, stopCapture } =
     useGpsCapture();
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     if (!isRecording || !startedAt) return;
@@ -52,24 +54,34 @@ export function useTripSession() {
   };
 
   async function toggleRecording() {
-    if (isRecording) {
-      stopCapture();
-      return 'stopped' as const;
-    }
+    if (inFlightRef.current) return 'ignored' as const;
+    inFlightRef.current = true;
+    setBusy(true);
 
-    const granted = await requestPermission();
-    if (!granted) {
-      setPermissionDenied(true);
-      return 'denied' as const;
-    }
+    try {
+      if (isRecording) {
+        stopCapture();
+        return 'stopped' as const;
+      }
 
-    setPermissionDenied(false);
-    await startCapture();
-    return 'started' as const;
+      const granted = await requestPermission();
+      if (!granted) {
+        setPermissionDenied(true);
+        return 'denied' as const;
+      }
+
+      setPermissionDenied(false);
+      await startCapture();
+      return 'started' as const;
+    } finally {
+      inFlightRef.current = false;
+      setBusy(false);
+    }
   }
 
   return {
     isRecording,
+    busy,
     permissionDenied,
     canAskAgain,
     readings,
