@@ -19,8 +19,15 @@ function showTripAlert(title: string, message: string) {
 }
 
 export default function HomeScreen() {
-  const { isRecording, permissionDenied, canAskAgain, readings, stats, toggleRecording } =
-    useTripSession();
+  const {
+    isRecording,
+    busy,
+    permissionDenied,
+    canAskAgain,
+    readings,
+    stats,
+    toggleRecording,
+  } = useTripSession();
 
   async function handleTripPress() {
     try {
@@ -119,11 +126,14 @@ export default function HomeScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={isRecording ? 'Stop Trip' : 'Start Trip'}
+              accessibilityState={{ busy, disabled: busy }}
+              disabled={busy}
               onPress={handleTripPress}
               style={({ pressed }) => [
                 styles.startButton,
                 isRecording && styles.stopButton,
-                pressed && (isRecording ? styles.stopButtonPressed : styles.startButtonPressed),
+                busy && styles.busyButton,
+                pressed && !busy && (isRecording ? styles.stopButtonPressed : styles.startButtonPressed),
               ]}>
               <SymbolView
                 name={
@@ -134,7 +144,9 @@ export default function HomeScreen() {
                 tintColor="#FFFFFF"
                 size={16}
               />
-              <Text style={styles.startButtonText}>{isRecording ? 'Stop Trip' : 'Start Trip'}</Text>
+              <Text style={styles.startButtonText}>
+                {busy ? 'Please wait…' : isRecording ? 'Stop Trip' : 'Start Trip'}
+              </Text>
             </Pressable>
           </View>
 
@@ -405,6 +417,9 @@ const styles = StyleSheet.create({
   },
   stopButtonPressed: {
     backgroundColor: '#912018',
+  },
+  busyButton: {
+    opacity: 0.7,
   },
   startButtonText: {
     color: '#FFFFFF',
