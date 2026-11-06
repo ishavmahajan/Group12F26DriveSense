@@ -21,6 +21,22 @@ if (developmentEnabled) {
     throw new Error("Missing DEV_TEST_DRIVER_ID in backend/.env");
   }
 
+  // Let the Expo web preview (a different port) read trips. Phones and
+  // emulators don't need this; browsers block cross-port requests without it.
+  const webPreviewOrigins = new Set([
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+  ]);
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && webPreviewOrigins.has(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
+    next();
+  });
+
   app.get("/trips", async (_req, res) => {
   const { data, error } = await supabaseAdmin
     .from("trips")
