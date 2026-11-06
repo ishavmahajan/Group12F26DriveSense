@@ -3,33 +3,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TripListItem } from '@/components/trip-list-item';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
-import type { CompletedTrip } from '@/types/trip';
+import { useCompletedTrips, type CompletedTripsStatus } from '@/hooks/use-completed-trips';
 
-// Sample trips, newest first, so the list can be built and checked before it is
-// connected to the backend. AB#26 replaces this with data from GET /trips.
-const SAMPLE_TRIPS: CompletedTrip[] = [
-  {
-    trip_id: 'sample-3',
-    start_time: '2026-11-04T13:15:00Z',
-    end_time: '2026-11-04T13:39:00Z',
-    scoring_status: 'pending',
-  },
-  {
-    trip_id: 'sample-2',
-    start_time: '2026-11-02T22:05:00Z',
-    end_time: '2026-11-02T23:12:00Z',
-    scoring_status: 'pending',
-  },
-  {
-    trip_id: 'sample-1',
-    start_time: '2026-10-30T16:40:00Z',
-    end_time: '2026-10-30T16:48:00Z',
-    scoring_status: 'pending',
-  },
-];
+// Short status line under the title. AB#27 adds full loading, empty and error
+// states plus pull-to-refresh.
+function statusText(status: CompletedTripsStatus, count: number): string {
+  if (status === 'loading') return 'Loading trips…';
+  if (status === 'error') return 'Could not load trips.';
+  return `${count} completed ${count === 1 ? 'trip' : 'trips'}`;
+}
 
 export default function HistoryScreen() {
-  const trips = SAMPLE_TRIPS;
+  const { trips, status } = useCompletedTrips();
 
   return (
     <View style={styles.screen}>
@@ -43,9 +28,7 @@ export default function HistoryScreen() {
             <View style={styles.header}>
               <Text style={styles.kicker}>Trip Tracker</Text>
               <Text style={styles.title}>History</Text>
-              <Text style={styles.subtitle}>
-                {trips.length} completed {trips.length === 1 ? 'trip' : 'trips'}
-              </Text>
+              <Text style={styles.subtitle}>{statusText(status, trips.length)}</Text>
             </View>
           }
           contentContainerStyle={styles.content}
