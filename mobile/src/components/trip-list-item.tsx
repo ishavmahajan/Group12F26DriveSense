@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TripColors } from '@/constants/theme';
 import type { CompletedTrip } from '@/types/trip';
@@ -7,19 +7,23 @@ import { formatTripDate, formatTripDuration, formatTripTime } from '@/utils/trip
 
 type TripListItemProps = {
   trip: CompletedTrip;
+  onPress: () => void;
 };
 
 // One row in the History list: the trip's date, its times and how long it lasted.
-export function TripListItem({ trip }: TripListItemProps) {
+// Pressing it opens that trip's details.
+export function TripListItem({ trip, onPress }: TripListItemProps) {
   const date = formatTripDate(trip.start_time);
   const duration = formatTripDuration(trip.start_time, trip.end_time);
   const times = `${formatTripTime(trip.start_time)} – ${formatTripTime(trip.end_time)}`;
 
   return (
-    <View
-      style={styles.row}
-      accessible
-      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}`}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}`}
+      accessibilityHint="Opens the trip details">
       <View style={styles.icon}>
         <SymbolView
           name={{ ios: 'car.fill', android: 'directions_car', web: 'directions_car' }}
@@ -34,7 +38,12 @@ export function TripListItem({ trip }: TripListItemProps) {
       <View style={styles.durationPill}>
         <Text style={styles.durationText}>{duration}</Text>
       </View>
-    </View>
+      <SymbolView
+        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        tintColor="#C5CAD3"
+        size={12}
+      />
+    </Pressable>
   );
 }
 
@@ -42,10 +51,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
     backgroundColor: TripColors.card,
     borderRadius: 18,
-    paddingHorizontal: 14,
+    paddingLeft: 12,
+    paddingRight: 10,
     paddingVertical: 14,
     ...Platform.select({
       web: {
@@ -60,9 +70,12 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  pressed: {
+    opacity: 0.7,
+  },
   icon: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     backgroundColor: TripColors.greenSoft,
     alignItems: 'center',
