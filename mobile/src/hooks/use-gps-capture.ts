@@ -1,28 +1,59 @@
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// One GPS reading: where the phone was, and when
+// One reading. The field names match the backend (POST /trips) and the
+// location_readings table, so the save step can send these as they are.
 export type GpsReading = {
+  recorded_at: string; // ISO date-time, e.g. "2026-11-05T14:30:00.000Z"
   latitude: number;
   longitude: number;
-  timestamp: number; // milliseconds since 1970 (from the phone's location system)
+  speed_mps: number | null; // metres per second, or null when the phone can't tell
 };
+
+// The backend rejects the whole trip if one coordinate is out of range,
+// so we drop impossible values here instead.
+function isValidCoordinate(latitude: number, longitude: number) {
+  return (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180
+  );
+}
 
 export function useGpsCapture() {
   const [readings, setReadings] = useState<GpsReading[]>([]);
+  const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [endedAt, setEndedAt] = useState<string | null>(null);
+
   // Holds the running location "watcher" so we can switch it off later
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
+  const startMsRef = useRef(0); // when the trip started (ms)
+  const lastReadingMsRef = useRef(0); // time of the newest reading (ms)
 
-  // Stop listening for location updates
+  // Stop listening and record when the trip ended
   const stopCapture = useCallback(() => {
-    subscriptionRef.current?.remove();
+    if (!subscriptionRef.current) return; // nothing is running
+    subscriptionRef.current.remove();
     subscriptionRef.current = null;
+    // The end time is never earlier than the last reading, so the backend accepts it
+    const endMs = Math.max(Date.now(), lastReadingMsRef.current);
+    setEndedAt(new Date(endMs).toISOString());
   }, []);
 
-  // Start listening for location updates (call only after permission is granted)
+  // Start listening (call only after permission is granted)
   const startCapture = useCallback(async () => {
-    stopCapture(); // safety: never run two watchers at the same time
+    // Safety: never run two watchers at the same time
+    subscriptionRef.current?.remove();
+    subscriptionRef.current = null;
+
+    const startMs = Date.now();
+    startMsRef.current = startMs;
+    lastReadingMsRef.current = startMs;
     setReadings([]); // each trip starts with an empty list
+    setEndedAt(null);
 
     subscriptionRef.current = await Location.watchPositionAsync(
       {
@@ -31,18 +62,36 @@ export function useGpsCapture() {
         distanceInterval: 0, // don't wait for the phone to move
       },
       (location) => {
+        const { latitude, longitude, speed } = location.coords;
+
+        // Skip impossible coordinates
+        if (!isValidCoordinate(latitude, longitude)) return;
+        // Skip old cached fixes from before the trip started
+        if (location.timestamp < startMsRef.current) return;
+
+        lastReadingMsRef.current = Math.max(lastReadingMsRef.current, location.timestamp);
+
         const reading: GpsReading = {
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-          timestamp: location.timestamp,
+          recorded_at: new Date(location.timestamp).toISOString(),
+          latitude,
+          longitude,
+          // Some phones report -1 or null when speed is unknown
+          speed_mps: speed != null && speed >= 0 ? speed : null,
         };
         setReadings((previous) => [...previous, reading]);
       },
     );
-  }, [stopCapture]);
+
+    // Only mark the trip as started once the watcher is really running
+    setStartedAt(new Date(startMs).toISOString());
+  }, []);
 
   // If the screen closes, make sure the watcher is switched off
-  useEffect(() => stopCapture, [stopCapture]);
+  useEffect(() => {
+    return () => {
+      subscriptionRef.current?.remove();
+    };
+  }, []);
 
-  return { readings, startCapture, stopCapture };
+  return { readings, startedAt, endedAt, startCapture, stopCapture };
 }
