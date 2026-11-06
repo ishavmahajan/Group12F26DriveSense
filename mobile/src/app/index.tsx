@@ -1,11 +1,12 @@
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useLocationPermission } from '@/hooks/use-location-permission';
 import { useGpsCapture } from '@/hooks/use-gps-capture';
+import { buildTripPayload, submitTrip } from '@/services/trip-service';
 
 const RECENT_TRIPS = [
   { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
@@ -31,7 +32,20 @@ export default function HomeScreen() {
 
 const { requestPermission, canAskAgain } = useLocationPermission();
 const [permissionDenied, setPermissionDenied] = useState(false);
-const { readings, startCapture, stopCapture } = useGpsCapture();
+const { readings, startedAt, endedAt, startCapture, stopCapture } = useGpsCapture();
+
+// Once the trip has stopped, build the object the backend expects
+const completedTrip = useMemo(
+  () => buildTripPayload({ startedAt, endedAt, readings }),
+  [startedAt, endedAt, readings],
+);
+
+// Hand the finished trip to the save flow
+useEffect(() => {
+  if (completedTrip) {
+    submitTrip(completedTrip);
+  }
+}, [completedTrip]);
 
   async function handleTripPress() {
   // STOP: end GPS capture first, then update the screen
