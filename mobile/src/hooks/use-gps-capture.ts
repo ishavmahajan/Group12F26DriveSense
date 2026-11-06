@@ -27,6 +27,7 @@ export function useGpsCapture() {
   const [readings, setReadings] = useState<GpsReading[]>([]);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [endedAt, setEndedAt] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
 
   // Holds the running location "watcher" so we can switch it off later
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
@@ -38,6 +39,7 @@ export function useGpsCapture() {
     if (!subscriptionRef.current) return; // nothing is running
     subscriptionRef.current.remove();
     subscriptionRef.current = null;
+    setIsRecording(false);
     // The end time is never earlier than the last reading, so the backend accepts it
     const endMs = Math.max(Date.now(), lastReadingMsRef.current);
     setEndedAt(new Date(endMs).toISOString());
@@ -48,6 +50,7 @@ export function useGpsCapture() {
     // Safety: never run two watchers at the same time
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
+    setIsRecording(false);
 
     const startMs = Date.now();
     startMsRef.current = startMs;
@@ -83,6 +86,7 @@ export function useGpsCapture() {
     );
 
     // Only mark the trip as started once the watcher is really running
+    setIsRecording(true);
     setStartedAt(new Date(startMs).toISOString());
   }, []);
 
@@ -93,5 +97,5 @@ export function useGpsCapture() {
     };
   }, []);
 
-  return { readings, startedAt, endedAt, startCapture, stopCapture };
+  return { readings, startedAt, endedAt, isRecording, startCapture, stopCapture };
 }

@@ -1,12 +1,9 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
-import { useLocationPermission } from '@/hooks/use-location-permission';
-import { useGpsCapture } from '@/hooks/use-gps-capture';
-import { buildTripPayload, submitTrip } from '@/services/trip-service';
+import { useTripSession } from '@/hooks/use-trip-session';
 
 const RECENT_TRIPS = [
   { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
@@ -28,52 +25,27 @@ function showTripAlert(title: string, message: string) {
 }
 
 export default function HomeScreen() {
-  const [isTracking, setIsTracking] = useState(false);
-
-const { requestPermission, canAskAgain } = useLocationPermission();
-const [permissionDenied, setPermissionDenied] = useState(false);
-const { readings, startedAt, endedAt, startCapture, stopCapture } = useGpsCapture();
-
-// Once the trip has stopped, build the object the backend expects
-const completedTrip = useMemo(
-  () => buildTripPayload({ startedAt, endedAt, readings }),
-  [startedAt, endedAt, readings],
-);
-
-// Hand the finished trip to the save flow
-useEffect(() => {
-  if (completedTrip) {
-    submitTrip(completedTrip);
-  }
-}, [completedTrip]);
+  const { isRecording, permissionDenied, canAskAgain, readings, toggleRecording } =
+    useTripSession();
 
   async function handleTripPress() {
-  // STOP: end GPS capture first, then update the screen
-  if (isTracking) {
-    stopCapture();
-    setIsTracking(false);
-    showTripAlert('Trip stopped', `Tracking has ended. ${readings.length} GPS readings captured.`);
-    return;
+    try {
+      const result = await toggleRecording();
+      if (result === 'started') {
+        showTripAlert('Trip started', 'GPS capture has begun.');
+      } else if (result === 'stopped') {
+        showTripAlert(
+          'Trip stopped',
+          `Tracking has ended. ${readings.length} GPS readings captured.`,
+        );
+      }
+    } catch {
+      showTripAlert(
+        'Could not start GPS',
+        'Make sure location services are turned on, then try again.',
+      );
+    }
   }
-
-  // START: permission first
-  const granted = await requestPermission();
-  if (!granted) {
-    setPermissionDenied(true); // show the message and do NOT start recording
-    return;
-  }
-  setPermissionDenied(false);
-
-  // Then start capturing GPS. If the phone's location is switched off, this can fail.
-  try {
-    await startCapture();
-  } catch {
-    showTripAlert('Could not start GPS', 'Make sure location services are turned on, then try again.');
-    return;
-  }
-  setIsTracking(true);
-  showTripAlert('Trip started', 'GPS capture has begun.');
-}
 
   return (
     <View style={styles.screen}>
@@ -101,9 +73,9 @@ useEffect(() => {
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Current Trip</Text>
-              <View style={[styles.badge, isTracking && styles.badgeActive]}>
-                <Text style={[styles.badgeText, isTracking && styles.badgeTextActive]}>
-                  {isTracking ? 'In progress' : 'Not started'}
+              <View style={[styles.badge, isRecording && styles.badgeActive]}>
+                <Text style={[styles.badgeText, isRecording && styles.badgeTextActive]}>
+                  {isRecording ? 'In progress' : 'Not started'}
                 </Text>
               </View>
             </View>
@@ -111,10 +83,10 @@ useEffect(() => {
             <RouteMark />
 
             <Text style={styles.readyTitle}>
-              {isTracking ? 'Trip in progress' : 'Ready to Go?'}
+              {isRecording ? 'Trip in progress' : 'Ready to Go?'}
             </Text>
             <Text style={styles.readySubtitle}>
-              {isTracking
+              {isRecording
                 ? 'Stop the trip when you arrive.'
                 : 'Start a trip to begin tracking\nyour journey.'}
             </Text>
@@ -146,23 +118,23 @@ useEffect(() => {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={isTracking ? 'Stop Trip' : 'Start Trip'}
+              accessibilityLabel={isRecording ? 'Stop Trip' : 'Start Trip'}
               onPress={handleTripPress}
               style={({ pressed }) => [
                 styles.startButton,
-                isTracking && styles.stopButton,
-                pressed && (isTracking ? styles.stopButtonPressed : styles.startButtonPressed),
+                isRecording && styles.stopButton,
+                pressed && (isRecording ? styles.stopButtonPressed : styles.startButtonPressed),
               ]}>
               <SymbolView
                 name={
-                  isTracking
+                  isRecording
                     ? { ios: 'stop.fill', android: 'stop', web: 'stop' }
                     : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }
                 }
                 tintColor="#FFFFFF"
                 size={16}
               />
-              <Text style={styles.startButtonText}>{isTracking ? 'Stop Trip' : 'Start Trip'}</Text>
+              <Text style={styles.startButtonText}>{isRecording ? 'Stop Trip' : 'Start Trip'}</Text>
             </Pressable>
           </View>
 
