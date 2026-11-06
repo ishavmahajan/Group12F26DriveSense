@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useGpsCapture } from '@/hooks/use-gps-capture';
+import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
 import { buildTripPayload, submitTrip } from '@/services/trip-service';
 import {

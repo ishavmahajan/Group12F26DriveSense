@@ -58,32 +58,38 @@ export function useGpsCapture() {
     setReadings([]); // each trip starts with an empty list
     setEndedAt(null);
 
-    subscriptionRef.current = await Location.watchPositionAsync(
-      {
-        accuracy: Location.Accuracy.High,
-        timeInterval: 1000, // about one reading per second (Android)
-        distanceInterval: 0, // don't wait for the phone to move
-      },
-      (location) => {
-        const { latitude, longitude, speed } = location.coords;
+    try {
+      subscriptionRef.current = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.High,
+          timeInterval: 1000, // about one reading per second (Android)
+          distanceInterval: 0, // don't wait for the phone to move
+        },
+        (location) => {
+          const { latitude, longitude, speed } = location.coords;
 
-        // Skip impossible coordinates
-        if (!isValidCoordinate(latitude, longitude)) return;
-        // Skip old cached fixes from before the trip started
-        if (location.timestamp < startMsRef.current) return;
+          // Skip impossible coordinates
+          if (!isValidCoordinate(latitude, longitude)) return;
+          // Skip old cached fixes from before the trip started
+          if (location.timestamp < startMsRef.current) return;
 
-        lastReadingMsRef.current = Math.max(lastReadingMsRef.current, location.timestamp);
+          lastReadingMsRef.current = Math.max(lastReadingMsRef.current, location.timestamp);
 
-        const reading: GpsReading = {
-          recorded_at: new Date(location.timestamp).toISOString(),
-          latitude,
-          longitude,
-          // Some phones report -1 or null when speed is unknown
-          speed_mps: speed != null && speed >= 0 ? speed : null,
-        };
-        setReadings((previous) => [...previous, reading]);
-      },
-    );
+          const reading: GpsReading = {
+            recorded_at: new Date(location.timestamp).toISOString(),
+            latitude,
+            longitude,
+            // Some phones report -1 or null when speed is unknown
+            speed_mps: speed != null && speed >= 0 ? speed : null,
+          };
+          setReadings((previous) => [...previous, reading]);
+        },
+      );
+    } catch (error) {
+      subscriptionRef.current = null;
+      setIsRecording(false);
+      throw error;
+    }
 
     // Only mark the trip as started once the watcher is really running
     setIsRecording(true);
