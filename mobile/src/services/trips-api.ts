@@ -20,6 +20,36 @@ export async function fetchCompletedTrips(signal?: AbortSignal): Promise<Complet
   return trips;
 }
 
+// Thrown when the backend has no completed trip with the requested ID
+export class TripNotFoundError extends Error {
+  constructor(tripId: string) {
+    super(`Trip ${tripId} was not found`);
+    this.name = 'TripNotFoundError';
+  }
+}
+
+// Asks the backend for one completed trip, for the trip details screen.
+export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal): Promise<CompletedTrip> {
+  const response = await fetch(`${API_BASE_URL}/trips/${encodeURIComponent(tripId)}`, { signal });
+
+  // 400 means the ID isn't a valid trip ID, so there's no such trip either
+  if (response.status === 404 || response.status === 400) {
+    throw new TripNotFoundError(tripId);
+  }
+  if (!response.ok) {
+    throw new Error(`Loading trip failed with status ${response.status}`);
+  }
+
+  const body: unknown = await response.json();
+  const trip = (body as { trip?: unknown } | null)?.trip;
+
+  if (!isCompletedTrip(trip)) {
+    throw new Error('The backend sent the trip in an unexpected format');
+  }
+
+  return trip;
+}
+
 function isCompletedTrip(value: unknown): value is CompletedTrip {
   if (!value || typeof value !== 'object') {
     return false;

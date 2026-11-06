@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,6 +8,7 @@ import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrips } from '@/hooks/use-completed-trips';
 
 export default function HistoryScreen() {
+  const router = useRouter();
   const { trips, status, refreshing, reload, refresh } = useCompletedTrips();
   const hasTrips = trips.length > 0;
   // A first load or "Try again" shows the full loading state instead of the
@@ -19,7 +21,14 @@ export default function HistoryScreen() {
         <FlatList
           data={trips}
           keyExtractor={(trip) => trip.trip_id}
-          renderItem={({ item }) => <TripListItem trip={item} />}
+          renderItem={({ item }) => (
+            <TripListItem
+              trip={item}
+              onPress={() =>
+                router.push({ pathname: '/history/[tripId]', params: { tripId: item.trip_id } })
+              }
+            />
+          )}
           ItemSeparatorComponent={ListSeparator}
           ListHeaderComponent={
             <View style={styles.header}>

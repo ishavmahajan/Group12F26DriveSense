@@ -10,6 +10,9 @@ app.get("/health", (req, res) => {
   res.json({ message: "Backend is working!" });
 });
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const developmentEnabled =
   process.env.NODE_ENV === "development" &&
   process.env.ENABLE_DEV_TRIP_API === "true";
@@ -52,6 +55,38 @@ if (developmentEnabled) {
   }
 
   res.json({ trips: data });
+  });
+
+  // One completed trip, for the trip details screen. Only the test driver's
+  // trips are returned; anything else is a 404.
+  app.get("/trips/:tripId", async (req, res) => {
+    const { tripId } = req.params;
+
+    if (!UUID_PATTERN.test(tripId)) {
+      res.status(400).json({ error: "Trip ID must be a UUID." });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("trips")
+      .select("trip_id, start_time, end_time, scoring_status")
+      .eq("trip_id", tripId)
+      .eq("driver_id", driverId)
+      .not("end_time", "is", null)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Trip retrieval failed:", error.message);
+      res.status(500).json({ error: "Could not retrieve trip." });
+      return;
+    }
+
+    if (!data) {
+      res.status(404).json({ error: "Trip not found." });
+      return;
+    }
+
+    res.json({ trip: data });
   });
 
   app.post("/trips", async (req, res) => {
