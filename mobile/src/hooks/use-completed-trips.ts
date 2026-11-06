@@ -8,10 +8,13 @@ export type CompletedTripsStatus = 'loading' | 'success' | 'error';
 type TripsResult = { ok: true; trips: CompletedTrip[] } | { ok: false };
 
 // Loads the driver's completed trips when the screen opens.
-// `reload` fetches them again (used by refresh in AB#27).
+// - `reload` starts over with the loading state (used by "Try again").
+// - `refresh` keeps the current trips on screen while it loads (pull-to-refresh).
+//   If it fails, the old trips stay and `status` becomes 'error'.
 export function useCompletedTrips() {
   const [trips, setTrips] = useState<CompletedTrip[]>([]);
   const [status, setStatus] = useState<CompletedTripsStatus>('loading');
+  const [refreshing, setRefreshing] = useState(false);
   // The request in flight, so a newer request or closing the screen can cancel it
   const requestRef = useRef<AbortController | null>(null);
 
@@ -40,10 +43,16 @@ export function useCompletedTrips() {
     } else {
       setStatus('error');
     }
+    setRefreshing(false);
   }, []);
 
   const reload = useCallback(async () => {
     setStatus('loading');
+    apply(await request());
+  }, [apply, request]);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
     apply(await request());
   }, [apply, request]);
 
@@ -53,5 +62,5 @@ export function useCompletedTrips() {
     return () => requestRef.current?.abort();
   }, [apply, request]);
 
-  return { trips, status, reload };
+  return { trips, status, refreshing, reload, refresh };
 }
