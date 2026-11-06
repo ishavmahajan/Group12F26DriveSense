@@ -21,14 +21,16 @@ export function formatTripTime(time: string): string {
 // "Under 1 min", "24 min" or "1 h 5 min"
 export function formatTripDuration(startTime: string, endTime: string): string {
   const milliseconds = Date.parse(endTime) - Date.parse(startTime);
-  const totalMinutes = Math.round(milliseconds / 60_000);
 
-  if (!Number.isFinite(totalMinutes) || totalMinutes < 0) {
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) {
     return 'Unknown duration';
   }
-  if (totalMinutes < 1) {
+  // Check before rounding, otherwise 30–59 seconds would round up to "1 min"
+  if (milliseconds < 60_000) {
     return 'Under 1 min';
   }
+
+  const totalMinutes = Math.round(milliseconds / 60_000);
 
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
