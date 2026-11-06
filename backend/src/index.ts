@@ -21,6 +21,23 @@ if (developmentEnabled) {
     throw new Error("Missing DEV_TEST_DRIVER_ID in backend/.env");
   }
 
+  app.get("/trips", async (_req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from("trips")
+    .select("trip_id, start_time, end_time, scoring_status")
+    .eq("driver_id", driverId)
+    .not("end_time", "is", null)
+    .order("start_time", { ascending: false });
+
+  if (error) {
+    console.error("Trip retrieval failed:", error.message);
+    res.status(500).json({ error: "Could not retrieve trips." });
+    return;
+  }
+
+  res.json({ trips: data });
+  });
+
   app.post("/trips", async (req, res) => {
     const body = req.body;
 
