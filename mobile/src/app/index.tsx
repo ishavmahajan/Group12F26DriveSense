@@ -4,6 +4,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
+import { useLocationPermission } from '@/hooks/use-location-permission';
 
 const RECENT_TRIPS = [
   { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
@@ -27,14 +28,27 @@ function showTripAlert(title: string, message: string) {
 export default function HomeScreen() {
   const [isTracking, setIsTracking] = useState(false);
 
-  function handleTripPress() {
-    const nextIsTracking = !isTracking;
-    setIsTracking(nextIsTracking);
-    showTripAlert(
-      nextIsTracking ? 'Trip started' : 'Trip stopped',
-      nextIsTracking ? 'Tracking has begun.' : 'Tracking has ended.',
-    );
+const { requestPermission, canAskAgain } = useLocationPermission();
+const [permissionDenied, setPermissionDenied] = useState(false);
+
+  async function handleTripPress() {
+  // Only ask for permission when STARTING a trip, not when stopping
+  if (!isTracking) {
+    const granted = await requestPermission();
+    if (!granted) {
+      setPermissionDenied(true); // show the message and do NOT start recording
+      return;
+    }
+    setPermissionDenied(false);
   }
+
+  const nextIsTracking = !isTracking;
+  setIsTracking(nextIsTracking);
+  showTripAlert(
+    nextIsTracking ? 'Trip started' : 'Trip stopped',
+    nextIsTracking ? 'Tracking has begun.' : 'Tracking has ended.',
+  );
+}
 
   return (
     <View style={styles.screen}>
@@ -79,7 +93,14 @@ export default function HomeScreen() {
                 ? 'Stop the trip when you arrive.'
                 : 'Start a trip to begin tracking\nyour journey.'}
             </Text>
-
+                {permissionDenied ? (
+  <Text style={styles.permissionMessage}>
+    Location access is needed to record a trip.{' '}
+    {canAskAgain
+      ? 'Tap Start Trip and allow location access.'
+      : 'Turn on location for DriveSense in your phone settings, then try again.'}
+  </Text>
+) : null}
             <View style={styles.stats}>
               {STATS.map((stat) => (
                 <View key={stat.label} style={styles.stat}>
@@ -427,6 +448,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
+  
+  permissionMessage: {
+  color: '#B42318',
+  fontSize: 14,
+  lineHeight: 20,
+  textAlign: 'center',
+  marginTop: 12,
+},
   pressed: {
     opacity: 0.7,
   },
