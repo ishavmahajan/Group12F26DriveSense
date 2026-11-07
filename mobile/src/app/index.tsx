@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TripSaveStatus } from '@/components/trip-save-status';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useTripSession } from '@/hooks/use-trip-session';
 
@@ -27,6 +28,8 @@ export default function HomeScreen() {
     readings,
     stats,
     toggleRecording,
+    saveStatus,
+    retrySave,
   } = useTripSession();
 
   async function handleTripPress() {
@@ -148,6 +151,8 @@ export default function HomeScreen() {
                 {busy ? 'Please wait…' : isRecording ? 'Stop Trip' : 'Start Trip'}
               </Text>
             </Pressable>
+
+            <TripSaveStatus status={saveStatus} onRetry={retrySave} />
           </View>
 
           <View style={styles.card}>

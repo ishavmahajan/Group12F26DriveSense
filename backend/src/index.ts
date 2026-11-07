@@ -21,7 +21,7 @@ if (developmentEnabled) {
     throw new Error("Missing DEV_TEST_DRIVER_ID in backend/.env");
   }
 
-  // Let the Expo web preview (a different port) read trips. Phones and
+  // Let the Expo web preview (a different port) read and save trips. Phones and
   // emulators don't need this; browsers block cross-port requests without it.
   const webPreviewOrigins = new Set([
     "http://localhost:8081",
@@ -33,6 +33,14 @@ if (developmentEnabled) {
     if (origin && webPreviewOrigins.has(origin)) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
+
+      // Saving sends JSON, so the browser first asks (OPTIONS) whether it may
+      if (req.method === "OPTIONS") {
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.sendStatus(204);
+        return;
+      }
     }
     next();
   });

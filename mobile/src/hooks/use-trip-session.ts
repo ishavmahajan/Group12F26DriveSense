@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture';
 import { useLocationPermission } from '@/hooks/use-location-permission';
-import { buildTripPayload, submitTrip } from '@/services/trip-service';
+import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
 import {
   distanceKm,
   formatClock,
@@ -10,6 +10,12 @@ import {
   formatSpeedKmh,
   speedKmh,
 } from '@/utils/trip-metrics';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
+
+type SaveResult =
+  | { tripKey: string; status: 'saved'; tripId: string }
+  | { tripKey: string; status: 'failed' };
 
 export function useTripSession() {
   const { requestPermission, canAskAgain } = useLocationPermission();
@@ -32,11 +38,42 @@ export function useTripSession() {
     [startedAt, endedAt, readings],
   );
 
-  useEffect(() => {
-    if (completedTrip) {
-      submitTrip(completedTrip);
+  // Save each finished trip once. A trip is identified by its start time.
+  // The result is stored per trip, so starting a new trip clears the status
+  // on screen even if the previous save is still finishing.
+  const [saveResult, setSaveResult] = useState<SaveResult | null>(null);
+  const sentTripsRef = useRef(new Set<string>());
+
+  const saveTrip = useCallback(async (trip: TripPayload) => {
+    const tripKey = trip.start_time;
+    try {
+      const tripId = await submitTrip(trip);
+      setSaveResult({ tripKey, status: 'saved', tripId });
+    } catch (error) {
+      console.warn('Could not save trip:', error);
+      setSaveResult({ tripKey, status: 'failed' });
     }
-  }, [completedTrip]);
+  }, []);
+
+  useEffect(() => {
+    if (!completedTrip || sentTripsRef.current.has(completedTrip.start_time)) return;
+    sentTripsRef.current.add(completedTrip.start_time);
+    saveTrip(completedTrip);
+  }, [completedTrip, saveTrip]);
+
+  // 'idle' until a trip is stopped, then 'saving' until its save finishes
+  const saveStatus: SaveStatus = !completedTrip
+    ? 'idle'
+    : saveResult?.tripKey === completedTrip.start_time
+      ? saveResult.status
+      : 'saving';
+
+  // Try again after a failed save
+  function retrySave() {
+    if (!completedTrip || saveStatus !== 'failed') return;
+    setSaveResult(null);
+    saveTrip(completedTrip);
+  }
 
   const elapsedSeconds = useMemo(() => {
     if (!startedAt) return 0;
@@ -88,5 +125,7 @@ export function useTripSession() {
     lastReading,
     stats,
     toggleRecording,
+    saveStatus,
+    retrySave,
   };
 }
