@@ -25,6 +25,7 @@ export default function HomeScreen() {
     permissionDenied,
     canAskAgain,
     readings,
+    lastReading,
     stats,
     toggleRecording,
   } = useTripSession();
@@ -100,14 +101,13 @@ export default function HomeScreen() {
   </Text>
 ) : null}
 
-{readings.length > 0 ? (
-  <Text style={styles.captureInfo}>
-    GPS readings: {readings.length}
-    {'\n'}
-    Last: {readings[readings.length - 1].latitude.toFixed(5)},{' '}
-    {readings[readings.length - 1].longitude.toFixed(5)}
-  </Text>
-) : null}
+            {lastReading ? (
+              <Text style={styles.captureInfo}>
+                GPS readings: {readings.length}
+                {'\n'}
+                Last: {lastReading.latitude.toFixed(5)}, {lastReading.longitude.toFixed(5)}
+              </Text>
+            ) : null}
             <View style={styles.stats}>
               {(
                 [
