@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
-import { buildTripPayload, submitTrip } from '@/services/trip-service';
+import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
 import {
   distanceKm,
   formatClock,
@@ -10,6 +10,12 @@ import {
   formatSpeedKmh,
   speedKmh,
 } from '@/utils/trip-metrics';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
+
+type SaveResult =
+  | { tripKey: string; status: 'saved'; tripId: string }
+  | { tripKey: string; status: 'failed' };
 
 export function useTripSession() {
   const { requestPermission, canAskAgain } = useLocationPermission();
@@ -32,11 +38,54 @@ export function useTripSession() {
     [startedAt, endedAt, readings],
   );
 
-  useEffect(() => {
-    if (completedTrip) {
-      submitTrip(completedTrip);
+  // Save each finished trip once. A trip is identified by its start time.
+  // The result is stored per trip, so starting a new trip clears the status
+  // on screen even if the previous save is still finishing.
+  const [saveResult, setSaveResult] = useState<SaveResult | null>(null);
+  const sentTripsRef = useRef(new Set<string>());
+  // True while a save request is in flight. A ref, so a second tap in the
+  // same moment sees it before the screen has re-rendered.
+  const savingRef = useRef(false);
+
+  const saveTrip = useCallback(async (trip: TripPayload) => {
+    const tripKey = trip.start_time;
+    savingRef.current = true;
+    try {
+      const tripId = await submitTrip(trip);
+      setSaveResult({ tripKey, status: 'saved', tripId });
+    } catch (error) {
+      console.warn('Could not save trip:', error);
+      setSaveResult({ tripKey, status: 'failed' });
+    } finally {
+      savingRef.current = false;
     }
-  }, [completedTrip]);
+  }, []);
+
+  useEffect(() => {
+    if (!completedTrip || sentTripsRef.current.has(completedTrip.start_time)) return;
+    sentTripsRef.current.add(completedTrip.start_time);
+    saveTrip(completedTrip);
+  }, [completedTrip, saveTrip]);
+
+  // 'idle' until a trip is stopped, then 'saving' until its save finishes
+  const saveStatus: SaveStatus = !completedTrip
+    ? 'idle'
+    : saveResult?.tripKey === completedTrip.start_time
+      ? saveResult.status
+      : 'saving';
+
+  // Try again after a failed save. Extra taps while a retry is running are ignored.
+  //
+  // Known limitation: if the backend saved the trip but the app never got the
+  // response (for example, the connection dropped right after the request was
+  // sent), the save shows as failed and Retry saves the trip a second time,
+  // creating a duplicate in History. Preventing that needs the backend to
+  // recognize a repeated trip (e.g. a client-generated trip ID).
+  function retrySave() {
+    if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
+    setSaveResult(null);
+    saveTrip(completedTrip);
+  }
 
   const elapsedSeconds = useMemo(() => {
     if (!startedAt) return 0;
@@ -55,6 +104,8 @@ export function useTripSession() {
 
   async function toggleRecording() {
     if (inFlightRef.current) return 'ignored' as const;
+    // Don't start a new trip until the previous one has finished saving
+    if (!isRecording && savingRef.current) return 'ignored' as const;
     inFlightRef.current = true;
     setBusy(true);
 
@@ -88,5 +139,9 @@ export function useTripSession() {
     lastReading,
     stats,
     toggleRecording,
+    saveStatus,
+    // Start Trip stays disabled while the last trip is still saving
+    savePending: saveStatus === 'saving',
+    retrySave,
   };
 }

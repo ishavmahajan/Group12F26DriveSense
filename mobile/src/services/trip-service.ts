@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '@/config/api';
 import type { GpsReading } from '@/hooks/use-gps-capture';
 
 // The exact shape the backend expects for POST /trips
@@ -37,10 +38,30 @@ export function buildTripPayload({
   return { start_time: startedAt, end_time: endedAt, readings: validReadings };
 }
 
-// Entry point of the save flow. For now it only logs the data;
-// the task that sends it to the backend will fill this in.
-export function submitTrip(trip: TripPayload) {
-  console.log(
-    `Trip ready to save: ${trip.start_time} -> ${trip.end_time}, ${trip.readings.length} readings`,
-  );
+// Entry point of the save flow: sends the finished trip to the backend
+// (POST /trips) and resolves to the new trip's ID once it has been saved.
+// Throws if the backend can't be reached or doesn't save the trip.
+export async function submitTrip(trip: TripPayload): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/trips`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(trip),
+  });
+
+  if (!response.ok) {
+    // The backend explains what went wrong in { error }
+    const body: unknown = await response.json().catch(() => null);
+    const reason = (body as { error?: unknown } | null)?.error;
+    throw new Error(
+      `Saving the trip failed with status ${response.status}` +
+        (typeof reason === 'string' ? `: ${reason}` : ''),
+    );
+  }
+
+  const body: unknown = await response.json();
+  const tripId = (body as { trip_id?: unknown } | null)?.trip_id;
+  if (typeof tripId !== 'string') {
+    throw new Error('The backend saved the trip but sent no trip ID');
+  }
+  return tripId;
 }
