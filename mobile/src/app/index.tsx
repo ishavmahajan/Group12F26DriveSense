@@ -29,8 +29,12 @@ export default function HomeScreen() {
     stats,
     toggleRecording,
     saveStatus,
+    savePending,
     retrySave,
   } = useTripSession();
+
+  // Start is blocked while the previous trip is still saving; Stop never is
+  const buttonDisabled = busy || (!isRecording && savePending);
 
   async function handleTripPress() {
     try {
@@ -129,14 +133,16 @@ export default function HomeScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={isRecording ? 'Stop Trip' : 'Start Trip'}
-              accessibilityState={{ busy, disabled: busy }}
-              disabled={busy}
+              accessibilityState={{ busy: buttonDisabled, disabled: buttonDisabled }}
+              disabled={buttonDisabled}
               onPress={handleTripPress}
               style={({ pressed }) => [
                 styles.startButton,
                 isRecording && styles.stopButton,
-                busy && styles.busyButton,
-                pressed && !busy && (isRecording ? styles.stopButtonPressed : styles.startButtonPressed),
+                buttonDisabled && styles.busyButton,
+                pressed &&
+                  !buttonDisabled &&
+                  (isRecording ? styles.stopButtonPressed : styles.startButtonPressed),
               ]}>
               <SymbolView
                 name={
@@ -148,7 +154,7 @@ export default function HomeScreen() {
                 size={16}
               />
               <Text style={styles.startButtonText}>
-                {busy ? 'Please wait…' : isRecording ? 'Stop Trip' : 'Start Trip'}
+                {buttonDisabled ? 'Please wait…' : isRecording ? 'Stop Trip' : 'Start Trip'}
               </Text>
             </Pressable>
 

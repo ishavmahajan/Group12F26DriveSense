@@ -43,15 +43,21 @@ export function useTripSession() {
   // on screen even if the previous save is still finishing.
   const [saveResult, setSaveResult] = useState<SaveResult | null>(null);
   const sentTripsRef = useRef(new Set<string>());
+  // True while a save request is in flight. A ref, so a second tap in the
+  // same moment sees it before the screen has re-rendered.
+  const savingRef = useRef(false);
 
   const saveTrip = useCallback(async (trip: TripPayload) => {
     const tripKey = trip.start_time;
+    savingRef.current = true;
     try {
       const tripId = await submitTrip(trip);
       setSaveResult({ tripKey, status: 'saved', tripId });
     } catch (error) {
       console.warn('Could not save trip:', error);
       setSaveResult({ tripKey, status: 'failed' });
+    } finally {
+      savingRef.current = false;
     }
   }, []);
 
@@ -68,9 +74,15 @@ export function useTripSession() {
       ? saveResult.status
       : 'saving';
 
-  // Try again after a failed save
+  // Try again after a failed save. Extra taps while a retry is running are ignored.
+  //
+  // Known limitation: if the backend saved the trip but the app never got the
+  // response (for example, the connection dropped right after the request was
+  // sent), the save shows as failed and Retry saves the trip a second time,
+  // creating a duplicate in History. Preventing that needs the backend to
+  // recognize a repeated trip (e.g. a client-generated trip ID).
   function retrySave() {
-    if (!completedTrip || saveStatus !== 'failed') return;
+    if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
     setSaveResult(null);
     saveTrip(completedTrip);
   }
@@ -92,6 +104,8 @@ export function useTripSession() {
 
   async function toggleRecording() {
     if (inFlightRef.current) return 'ignored' as const;
+    // Don't start a new trip until the previous one has finished saving
+    if (!isRecording && savingRef.current) return 'ignored' as const;
     inFlightRef.current = true;
     setBusy(true);
 
@@ -126,6 +140,8 @@ export function useTripSession() {
     stats,
     toggleRecording,
     saveStatus,
+    // Start Trip stays disabled while the last trip is still saving
+    savePending: saveStatus === 'saving',
     retrySave,
   };
 }
