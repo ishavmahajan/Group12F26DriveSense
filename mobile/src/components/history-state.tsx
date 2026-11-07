@@ -11,8 +11,8 @@ type HistoryMessageProps = {
   action?: { label: string; onPress: () => void };
 };
 
-// Centered message for when History has no trips to list: nothing saved yet,
-// or the trips could not be loaded.
+// Centered message for when History has nothing to show: no trips saved yet,
+// a trip that doesn't exist, or trips that could not be loaded.
 export function HistoryMessage({ icon, tone = 'neutral', title, message, action }: HistoryMessageProps) {
   const isError = tone === 'error';
 
@@ -35,11 +35,11 @@ export function HistoryMessage({ icon, tone = 'neutral', title, message, action 
   );
 }
 
-export function HistoryLoading() {
+export function HistoryLoading({ message = 'Loading trips…' }: { message?: string }) {
   return (
-    <View style={styles.container} accessibilityLabel="Loading trips">
+    <View style={styles.container} accessibilityLabel={message}>
       <ActivityIndicator size="large" color={TripColors.green} />
-      <Text style={styles.message}>Loading trips…</Text>
+      <Text style={styles.message}>{message}</Text>
     </View>
   );
 }
