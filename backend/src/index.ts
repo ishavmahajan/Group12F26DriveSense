@@ -1,5 +1,6 @@
 import process from "node:process";
 import express from "express";
+import { requireAuth } from "./require-auth";
 import { supabaseAdmin } from "./supabase-admin";
 
 const app = express();
@@ -18,17 +19,12 @@ const developmentEnabled =
   process.env.ENABLE_DEV_TRIP_API === "true";
 
 if (developmentEnabled) {
-  const driverId = process.env.DEV_TEST_DRIVER_ID;
-
-  if (!driverId) {
-    throw new Error("Missing DEV_TEST_DRIVER_ID in backend/.env");
-  }
-
   const webPreviewOrigins = new Set([
     "http://localhost:8081",
     "http://127.0.0.1:8081",
   ]);
 
+  // Allow Expo web to send requests with a Supabase access token.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
 
@@ -38,7 +34,7 @@ if (developmentEnabled) {
 
       if (req.method === "OPTIONS") {
         res.setHeader("Access-Control-Allow-Methods", "GET, POST");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         res.sendStatus(204);
         return;
       }
@@ -47,7 +43,11 @@ if (developmentEnabled) {
     next();
   });
 
+  app.use("/trips", requireAuth);
+
   app.get("/trips", async (_req, res) => {
+    const driverId: string = res.locals.userId;
+
     const { data, error } = await supabaseAdmin
       .from("trips")
       .select("trip_id, start_time, end_time, scoring_status")
@@ -65,6 +65,7 @@ if (developmentEnabled) {
   });
 
   app.get("/trips/:tripId", async (req, res) => {
+    const driverId: string = res.locals.userId;
     const { tripId } = req.params;
 
     if (!UUID_PATTERN.test(tripId)) {
@@ -95,6 +96,7 @@ if (developmentEnabled) {
   });
 
   app.post("/trips", async (req, res) => {
+    const driverId: string = res.locals.userId;
     const body = req.body;
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
