@@ -104,7 +104,7 @@ if (developmentEnabled) {
       return;
     }
 
-    const { start_time, end_time, readings } = body;
+    const { start_time, end_time, readings, motion_readings = [] } = body;
 
     if (typeof start_time !== "string" || typeof end_time !== "string") {
       res.status(400).json({ error: "Start and end times are required." });
@@ -131,8 +131,8 @@ if (developmentEnabled) {
         return false;
       }
 
-      const reading = value as Record<string, unknown>;
-      const { recorded_at, latitude, longitude, speed_mps } = reading;
+      const { recorded_at, latitude, longitude, speed_mps } =
+        value as Record<string, unknown>;
 
       if (typeof recorded_at !== "string") {
         return false;
@@ -164,12 +164,54 @@ if (developmentEnabled) {
       return;
     }
 
+    if (!Array.isArray(motion_readings) || motion_readings.length > 10000) {
+      res.status(400).json({
+        error: "Motion readings must be an array with at most 10000 entries.",
+      });
+      return;
+    }
+
+    const validMotionReadings = motion_readings.every((value: unknown) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return false;
+      }
+
+      const { recorded_at, accel_x, accel_y, accel_z, unit } =
+        value as Record<string, unknown>;
+
+      if (typeof recorded_at !== "string") {
+        return false;
+      }
+
+      const recorded = Date.parse(recorded_at);
+
+      return (
+        Number.isFinite(recorded) &&
+        recorded >= start &&
+        recorded <= end &&
+        typeof accel_x === "number" &&
+        Number.isFinite(accel_x) &&
+        typeof accel_y === "number" &&
+        Number.isFinite(accel_y) &&
+        typeof accel_z === "number" &&
+        Number.isFinite(accel_z) &&
+        typeof unit === "string" &&
+        unit.trim().length > 0
+      );
+    });
+
+    if (!validMotionReadings) {
+      res.status(400).json({ error: "One or more motion readings are invalid." });
+      return;
+    }
+
     try {
-      const { data, error } = await supabaseAdmin.rpc("save_trip", {
+      const { data, error } = await supabaseAdmin.rpc("save_trip_with_motion", {
         p_driver_id: driverId,
         p_start_time: start_time,
         p_end_time: end_time,
         p_readings: readings,
+        p_motion_readings: motion_readings,
       });
 
       if (error) {
