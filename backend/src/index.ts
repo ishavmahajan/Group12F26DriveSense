@@ -104,7 +104,22 @@ if (developmentEnabled) {
       return;
     }
 
-    const { start_time, end_time, readings, motion_readings = [] } = body;
+    const {
+      start_time,
+      end_time,
+      readings,
+      motion_readings = [],
+      client_trip_id = null,
+    } = body;
+
+    if (
+      client_trip_id !== null &&
+      (typeof client_trip_id !== "string" ||
+        !UUID_PATTERN.test(client_trip_id))
+    ) {
+      res.status(400).json({ error: "Client trip ID must be a UUID." });
+      return;
+    }
 
     if (typeof start_time !== "string" || typeof end_time !== "string") {
       res.status(400).json({ error: "Start and end times are required." });
@@ -206,8 +221,9 @@ if (developmentEnabled) {
     }
 
     try {
-      const { data, error } = await supabaseAdmin.rpc("save_trip_with_motion", {
+      const { data, error } = await supabaseAdmin.rpc("save_trip_idempotent", {
         p_driver_id: driverId,
+        p_client_trip_id: client_trip_id,
         p_start_time: start_time,
         p_end_time: end_time,
         p_readings: readings,
