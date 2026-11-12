@@ -32,6 +32,9 @@ export default function HomeScreen() {
     saveStatus,
     savePending,
     retrySave,
+    motionCapturing,
+    motionUnavailable,
+    motionReadingCount,
   } = useTripSession();
 
   // Start is blocked while the previous trip is still saving; Stop never is
@@ -114,6 +117,15 @@ export default function HomeScreen() {
                 {'\n'}
                 Last: {lastReading.latitude.toFixed(5)}, {lastReading.longitude.toFixed(5)}
               </Text>
+            ) : null}
+                        {motionUnavailable ? (
+              <Text style={styles.permissionMessage}>
+                Motion sensor isn't available on this device. The trip will be recorded with GPS only.
+              </Text>
+            ) : motionCapturing ? (
+              <Text style={styles.captureInfo}>Motion sensor: recording</Text>
+            ) : !isRecording && motionReadingCount > 0 ? (
+              <Text style={styles.captureInfo}>Motion readings: {motionReadingCount}</Text>
             ) : null}
             <View style={styles.stats}>
               {(

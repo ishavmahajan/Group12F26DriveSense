@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
+import { useMotionCapture } from '@/hooks/use-motion-capture'; // AB#44
 import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
 import {
   distanceKm,
@@ -21,6 +22,7 @@ export function useTripSession() {
   const { requestPermission, canAskAgain } = useLocationPermission();
   const { readings, startedAt, endedAt, isRecording, startCapture, stopCapture } =
     useGpsCapture();
+  const motion = useMotionCapture();
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -111,6 +113,7 @@ export function useTripSession() {
 
     try {
       if (isRecording) {
+        motion.stopCapture(); // motion stops with the trip
         stopCapture();
         return 'stopped' as const;
       }
@@ -123,6 +126,8 @@ export function useTripSession() {
 
       setPermissionDenied(false);
       await startCapture();
+      // Only after GPS is running. If there's no sensor, the trip continues with GPS only.
+      await motion.startCapture();
       return 'started' as const;
     } finally {
       inFlightRef.current = false;
@@ -143,5 +148,9 @@ export function useTripSession() {
     // Start Trip stays disabled while the last trip is still saving
     savePending: saveStatus === 'saving',
     retrySave,
+    motionCapturing: motion.isCapturing,
+    motionUnavailable: motion.sensorUnavailable,
+    motionReadingCount: motion.readingCount,
+    getMotionReadings: motion.getReadings,
   };
 }
