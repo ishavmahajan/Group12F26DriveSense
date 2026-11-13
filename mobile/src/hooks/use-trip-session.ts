@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { randomUUID } from 'expo-crypto';
+
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
 import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
@@ -55,6 +57,9 @@ export function useTripSession() {
   const accountId = useRecordingAccountId();
   // Which account each stopped trip was first saved under, so Retry keeps it there
   const recordedByRef = useRef(new Map<string, string>());
+  // Backup trip IDs for trips that couldn't be stored on the phone, so Retry
+  // in this session still sends the same ID
+  const fallbackTripIdsRef = useRef(new Map<string, string>());
 
   // Development only: show in the Metro logs what's stored on the phone, so
   // keeping trips across app restarts can be checked before History shows them
@@ -77,7 +82,15 @@ export function useTripSession() {
         console.warn('Could not keep trip on the phone:', error);
       }
 
-      const tripId = await submitTrip(trip);
+      // The same ID goes with every attempt for this trip, so a repeated
+      // upload (Retry after a lost response) can't create a duplicate
+      let clientTripId = localTripId ?? fallbackTripIdsRef.current.get(tripKey);
+      if (!clientTripId) {
+        clientTripId = randomUUID();
+        fallbackTripIdsRef.current.set(tripKey, clientTripId);
+      }
+
+      const tripId = await submitTrip(trip, clientTripId);
       if (localTripId) {
         await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
           console.warn('Could not mark the trip as synced on the phone:', error),
@@ -108,11 +121,10 @@ export function useTripSession() {
 
   // Try again after a failed save. Extra taps while a retry is running are ignored.
   //
-  // Known limitation: if the backend saved the trip but the app never got the
-  // response (for example, the connection dropped right after the request was
-  // sent), the save shows as failed and Retry saves the trip a second time,
-  // creating a duplicate in History. Preventing that needs the backend to
-  // recognize a repeated trip (e.g. a client-generated trip ID).
+  // Safe even if the backend saved the trip but the app never got the response
+  // (for example, the connection dropped right after sending): Retry sends the
+  // same trip ID, and the backend returns the trip it already saved instead of
+  // creating a duplicate.
   function retrySave() {
     if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
     setSaveResult(null);

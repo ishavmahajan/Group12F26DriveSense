@@ -39,13 +39,17 @@ export function buildTripPayload({
 }
 
 // Entry point of the save flow: sends the finished trip to the backend
-// (POST /trips) and resolves to the new trip's ID once it has been saved.
+// (POST /trips) and resolves to the trip's ID once it has been saved.
 // Throws if the backend can't be reached or doesn't save the trip.
-export async function submitTrip(trip: TripPayload): Promise<string> {
+//
+// `clientTripId` is the trip's own ID from the phone (a UUID). Send the same
+// ID on every attempt for the same trip: if an earlier attempt was already
+// saved, the backend returns that trip instead of saving a duplicate.
+export async function submitTrip(trip: TripPayload, clientTripId: string): Promise<string> {
   const response = await fetch(`${API_BASE_URL}/trips`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(trip),
+    body: JSON.stringify({ ...trip, client_trip_id: clientTripId }),
   });
 
   if (!response.ok) {
