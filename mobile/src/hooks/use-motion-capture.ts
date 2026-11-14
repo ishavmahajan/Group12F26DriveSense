@@ -19,12 +19,16 @@ export function useMotionCapture() {
   const subscriptionRef = useRef<ReturnType<typeof Accelerometer.addListener> | null>(null);
   // Readings live in a ref: ~10 per second would re-render the screen constantly
   const readingsRef = useRef<MotionReading[]>([]);
+  // Bumped on every start, stop and cleanup. A start that finds the number
+  // changed after its sensor check knows it was cancelled.
+  const startIdRef = useRef(0);
   const [isCapturing, setIsCapturing] = useState(false);
   const [sensorUnavailable, setSensorUnavailable] = useState(false);
   const [readingCount, setReadingCount] = useState(0);
 
   // Stop listening. Safe to call when nothing is running.
   const stopCapture = useCallback(() => {
+    startIdRef.current += 1; // also cancels a start that's still checking the sensor
     if (!subscriptionRef.current) return;
     subscriptionRef.current.remove();
     subscriptionRef.current = null;
@@ -35,6 +39,7 @@ export function useMotionCapture() {
   // Start listening. Resolves to false (and never throws) if the phone has
   // no usable accelerometer, so the trip can carry on with GPS only.
   const startCapture = useCallback(async () => {
+    const startId = ++startIdRef.current;
     // Safety: never run two listeners at the same time
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
@@ -48,6 +53,8 @@ export function useMotionCapture() {
     } catch {
       available = false;
     }
+    // Stopped, or the screen closed, while we were checking the sensor
+    if (startId !== startIdRef.current) return false;
     if (!available) {
       setSensorUnavailable(true);
       return false;
@@ -76,7 +83,9 @@ export function useMotionCapture() {
   // If the screen closes, make sure the listener is switched off
   useEffect(() => {
     return () => {
+      startIdRef.current += 1; // cancel a start that's still checking the sensor
       subscriptionRef.current?.remove();
+      subscriptionRef.current = null;
     };
   }, []);
 
