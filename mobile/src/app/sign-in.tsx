@@ -101,12 +101,14 @@ export default function SignInScreen() {
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets>
           <View style={styles.page}>
-            <Image
-              source={require('@/assets/images/login-header-brand.png')}
-              style={styles.illustration}
-              contentFit="contain"
-              accessibilityLabel="DriveSense. A driver on the road toward the city."
-            />
+            <View style={styles.header}>
+              <Image
+                source={require('@/assets/images/login-header-brand.png')}
+                style={styles.illustration}
+                contentFit="contain"
+                accessibilityLabel="DriveSense. A driver on the road toward the city."
+              />
+            </View>
             <View style={styles.form}>
               {mode !== 'login' && <View style={styles.intro}>
                 <Text accessibilityRole="header" style={styles.title}>{title}</Text>
@@ -211,8 +213,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
   scrollContent: { flexGrow: 1, alignItems: 'center', backgroundColor: TripColors.background },
   page: { width: '100%', maxWidth: 620, flexGrow: 1, backgroundColor: TripColors.green, paddingBottom: 40 },
+  header: { paddingTop: 32, backgroundColor: '#FFFFFF' },
   illustration: { width: '100%', aspectRatio: 1.5 },
-  form: { width: '100%', maxWidth: 500, alignSelf: 'center', paddingHorizontal: 30, paddingTop: 12 },
+  form: { width: '100%', maxWidth: 500, alignSelf: 'center', paddingHorizontal: 30, paddingTop: 32 },
   intro: { alignItems: 'center', marginBottom: 24, gap: 8 },
   title: { color: '#FFFFFF', fontSize: 30, fontWeight: '800', letterSpacing: -0.8, textAlign: 'center' },
   subtitle: { color: TripColors.greenSoft, fontSize: 16, lineHeight: 23, textAlign: 'center' },
