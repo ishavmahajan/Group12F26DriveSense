@@ -2,7 +2,7 @@
 
 ## Setup
 
-Copy `.env.example` to `.env.local` and set the Supabase URL and public publishable key. Never use a service role key. Existing users must have confirmed accounts in that project. On a phone, set `EXPO_PUBLIC_API_URL` to the backend's reachable LAN address and ensure the backend listens on that interface. Restart Metro after environment changes.
+Copy `.env.example` to `.env.local` and set the Supabase URL and public publishable key. Never use a service role key. This story supports existing accounts only. Each test user must have a confirmed Supabase Auth account and a matching public.drivers row (driver_id = Auth user ID) in that project. Self-service signup and password recovery are not exposed until their complete flows are implemented. On a phone, set `EXPO_PUBLIC_API_URL` to the backend's reachable LAN address and ensure the backend listens on that interface. Restart Metro after environment changes.
 
 Run `npm install`, `npm run test:auth`, `npm run lint`, and `npm run typecheck`. To regenerate stale Expo route types, run `node node_modules/expo/bin/cli customize tsconfig.json`.
 
@@ -28,14 +28,8 @@ No connected phone or usable device tooling was available. AB#42 remains pending
 8. Revoke the session or change accounts externally during recording/upload. Sensors must stop on unmount; interrupted trips remain local under A. B must never receive A's trip.
 9. Sign out offline; if the provider reports a failure, remain signed in and allow retry after connectivity returns.
 
-## Stacked branches
+## Review follow-up
 
-Merge in this order; each branch includes its predecessors:
+The login screen is limited to existing-account sign-in (AB#29 / AB#39). The unfinished Sign Up and Forgot Password entry points and their unused code have been removed. Signup needs trusted driver provisioning; password recovery needs a configured callback and a new-password screen before either is offered in the app.
 
-1. `codex/39-supabase-sign-in` — AB#39
-2. `codex/40-session-protection` — AB#40
-3. `codex/41-safe-sign-out` — AB#41
-4. `codex/56-authenticated-api` — AB#56
-5. `codex/42-auth-validation` — AB#42
-
-The final branch includes validation fixes across the stack. No branches have been pushed.
+Physical-device acceptance in AB#42 is still pending. Automated auth tests, typecheck, and lint do not replace those checks.
