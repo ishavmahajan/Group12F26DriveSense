@@ -35,6 +35,7 @@ export default function HomeScreen() {
     motionCapturing,
     motionUnavailable,
     motionReadingCount,
+        lastMotionReading,
   } = useTripSession();
 
   // Start is blocked while the previous trip is still saving; Stop never is
@@ -125,7 +126,12 @@ export default function HomeScreen() {
             ) : motionCapturing ? (
               <Text style={styles.captureInfo}>Motion sensor: recording</Text>
             ) : !isRecording && motionReadingCount > 0 ? (
-              <Text style={styles.captureInfo}>Motion readings: {motionReadingCount}</Text>
+                            <Text style={styles.captureInfo}>
+                Motion readings: {motionReadingCount}
+                {lastMotionReading
+                  ? `\nLast: ${lastMotionReading.accel_x.toFixed(2)}, ${lastMotionReading.accel_y.toFixed(2)}, ${lastMotionReading.accel_z.toFixed(2)} ${lastMotionReading.unit}`
+                  : null}
+              </Text>
             ) : null}
             <View style={styles.stats}>
               {(
