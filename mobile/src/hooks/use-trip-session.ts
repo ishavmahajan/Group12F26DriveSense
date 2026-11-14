@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { beginAccountActivity } from '@/auth/account-activity';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { randomUUID } from 'expo-crypto';
 
@@ -32,10 +33,17 @@ export function useTripSession() {
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    if (isRecording || busy) return beginAccountActivity();
+  }, [isRecording, busy]);
 
   useEffect(() => {
     if (!isRecording || !startedAt) return;
-    setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, [isRecording, startedAt]);
@@ -58,6 +66,17 @@ export function useTripSession() {
   // The account that recorded the trip. It's captured when the save starts, so
   // a trip stays with the account that recorded it.
   const accountId = useRecordingAccountId();
+  // Retain an interrupted recording under its original owner when auth changes.
+  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId });
+  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId }; });
+  useEffect(() => () => {
+    const trip = snapshot.current;
+    if (!trip.isRecording) return;
+    const motionReadings = trip.getMotionReadings();
+    const lastTimestamp = [...trip.readings, ...motionReadings].reduce((latest, r) => Math.max(latest, Date.parse(r.recorded_at)), Date.now());
+    const payload = buildTripPayload({ ...trip, motionReadings, endedAt: new Date(lastTimestamp).toISOString() });
+    if (payload) void saveLocalTrip(trip.accountId, payload).catch(() => console.warn('Could not retain interrupted trip.'));
+  }, []);
   // Which account each stopped trip was first saved under, so Retry keeps it there
   const recordedByRef = useRef(new Map<string, string>());
   // Backup trip IDs for trips that couldn't be stored on the phone, so Retry
@@ -73,6 +92,7 @@ export function useTripSession() {
   const saveTrip = useCallback(async (trip: TripPayload, recordedBy: string) => {
     const tripKey = trip.start_time;
     savingRef.current = true;
+    const endActivity = beginAccountActivity();
     try {
            
       // Keep the trip on the phone first, so it isn't lost if the upload fails
@@ -94,7 +114,7 @@ export function useTripSession() {
         fallbackTripIdsRef.current.set(tripKey, clientTripId);
       }
 
-      const tripId = await submitTrip(trip, clientTripId);
+      const tripId = await submitTrip(trip, clientTripId, recordedBy);
       if (localTripId) {
         await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
           console.warn('Could not mark the trip as synced on the phone:', error),
@@ -106,6 +126,7 @@ export function useTripSession() {
       setSaveResult({ tripKey, status: 'failed' });
     } finally {
       savingRef.current = false;
+      endActivity();
     }
   }, []);
 
@@ -156,6 +177,7 @@ export function useTripSession() {
     if (!isRecording && savingRef.current) return 'ignored' as const;
     inFlightRef.current = true;
     setBusy(true);
+    const endActivity = beginAccountActivity();
 
     try {
       if (isRecording) {
@@ -165,6 +187,7 @@ export function useTripSession() {
       }
 
       const granted = await requestPermission();
+      if (!mountedRef.current) return 'ignored' as const;
       if (!granted) {
         setPermissionDenied(true);
         return 'denied' as const;
@@ -172,12 +195,14 @@ export function useTripSession() {
 
       setPermissionDenied(false);
       await startCapture();
+      if (!mountedRef.current) { stopCapture(); return 'ignored' as const; }
       // Only after GPS is running. If there's no sensor, the trip continues with GPS only.
       await motion.startCapture();
       return 'started' as const;
     } finally {
       inFlightRef.current = false;
       setBusy(false);
+      endActivity();
     }
   }
 

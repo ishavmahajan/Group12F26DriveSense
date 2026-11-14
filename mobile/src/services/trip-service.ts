@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 import { API_BASE_URL } from '@/config/api';
 import type { GpsReading } from '@/hooks/use-gps-capture';
 import type { MotionReading } from '@/hooks/use-motion-capture';
@@ -74,19 +75,19 @@ const UPLOAD_TIMEOUT_MS = 30_000;
 // `clientTripId` is the trip's own ID from the phone (a UUID). Send the same
 // ID on every attempt for the same trip: if an earlier attempt was already
 // saved, the backend returns that trip instead of saving a duplicate.
-export async function submitTrip(trip: TripPayload, clientTripId: string): Promise<string> {
+export async function submitTrip(trip: TripPayload, clientTripId: string, accountId: string): Promise<string> {
   // Give up on a hanging connection instead of waiting minutes. The trip stays
   // on the phone, and sending it again is safe because of the client trip ID.
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_BASE_URL}/trips`, {
+    const response = await authenticatedFetch(`${API_BASE_URL}/trips`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...trip, client_trip_id: clientTripId }),
       signal: controller.signal,
-    });
+    }, accountId);
 
     if (!response.ok) {
       // The backend explains what went wrong in { error }
