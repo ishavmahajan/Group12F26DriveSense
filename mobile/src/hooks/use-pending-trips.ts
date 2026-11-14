@@ -65,7 +65,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
         try {
           const trip = await getLocalTrip(accountId, summary.clientTripId);
           if (!trip || trip.status !== 'pending') continue;
-          const serverTripId = await submitTrip(trip.payload, trip.clientTripId);
+          const serverTripId = await submitTrip(trip.payload, trip.clientTripId, accountId);
           await markLocalTripSynced(accountId, trip.clientTripId, serverTripId);
         } catch (error) {
           failed += 1;
