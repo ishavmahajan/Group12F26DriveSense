@@ -1,0 +1,93 @@
+import { Accelerometer } from 'expo-sensors';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+// About 10 readings per second. Enough for braking and cornering,
+// and well below Android's 200 Hz limit (no extra permission needed).
+const UPDATE_INTERVAL_MS = 100;
+
+// One accelerometer reading. x, y and z are in g-force (1 g = 9.81 m/s²).
+// Units and timestamp format are finalised in AB#46.
+export type MotionReading = {
+  recorded_at: string; // ISO date-time
+  x: number;
+  y: number;
+  z: number;
+};
+
+export function useMotionCapture() {
+  // The running accelerometer listener, so we can switch it off later
+  const subscriptionRef = useRef<ReturnType<typeof Accelerometer.addListener> | null>(null);
+  // Readings live in a ref: ~10 per second would re-render the screen constantly
+  const readingsRef = useRef<MotionReading[]>([]);
+  // Bumped on every start, stop and cleanup. A start that finds the number
+  // changed after its sensor check knows it was cancelled.
+  const startIdRef = useRef(0);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [sensorUnavailable, setSensorUnavailable] = useState(false);
+  const [readingCount, setReadingCount] = useState(0);
+
+  // Stop listening. Safe to call when nothing is running.
+  const stopCapture = useCallback(() => {
+    startIdRef.current += 1; // also cancels a start that's still checking the sensor
+    if (!subscriptionRef.current) return;
+    subscriptionRef.current.remove();
+    subscriptionRef.current = null;
+    setIsCapturing(false);
+    setReadingCount(readingsRef.current.length);
+  }, []);
+
+  // Start listening. Resolves to false (and never throws) if the phone has
+  // no usable accelerometer, so the trip can carry on with GPS only.
+  const startCapture = useCallback(async () => {
+    const startId = ++startIdRef.current;
+    // Safety: never run two listeners at the same time
+    subscriptionRef.current?.remove();
+    subscriptionRef.current = null;
+    readingsRef.current = []; // each trip starts with an empty list
+    setReadingCount(0);
+    setIsCapturing(false);
+
+    let available = false;
+    try {
+      available = await Accelerometer.isAvailableAsync();
+    } catch {
+      available = false;
+    }
+    // Stopped, or the screen closed, while we were checking the sensor
+    if (startId !== startIdRef.current) return false;
+    if (!available) {
+      setSensorUnavailable(true);
+      return false;
+    }
+
+    try {
+      Accelerometer.setUpdateInterval(UPDATE_INTERVAL_MS);
+      subscriptionRef.current = Accelerometer.addListener(({ x, y, z }) => {
+        readingsRef.current.push({ recorded_at: new Date().toISOString(), x, y, z });
+      });
+    } catch (error) {
+      console.warn('Could not start the accelerometer:', error);
+      subscriptionRef.current = null;
+      setSensorUnavailable(true);
+      return false;
+    }
+
+    setSensorUnavailable(false);
+    setIsCapturing(true);
+    return true;
+  }, []);
+
+  // A copy of this trip's readings (used by the save flow in AB#49)
+  const getReadings = useCallback(() => [...readingsRef.current], []);
+
+  // If the screen closes, make sure the listener is switched off
+  useEffect(() => {
+    return () => {
+      startIdRef.current += 1; // cancel a start that's still checking the sensor
+      subscriptionRef.current?.remove();
+      subscriptionRef.current = null;
+    };
+  }, []);
+
+  return { isCapturing, sensorUnavailable, readingCount, startCapture, stopCapture, getReadings };
+}
