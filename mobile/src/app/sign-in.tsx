@@ -16,8 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-provider';
 import { supabase } from '@/auth/supabase';
+import { TripColors } from '@/constants/theme';
 
-const BLUE = '#024bb0';
 const MUTED = '#FFFFFF';
 type Mode = 'login' | 'signup' | 'reset';
 
@@ -102,7 +102,7 @@ export default function SignInScreen() {
           automaticallyAdjustKeyboardInsets>
           <View style={styles.page}>
             <Image
-              source={require('@/assets/images/login-header.png')}
+              source={require('@/assets/images/login-header-green.png')}
               style={styles.illustration}
               contentFit="contain"
               accessibilityLabel="DriveSense. A driver on the road toward the city."
@@ -122,7 +122,7 @@ export default function SignInScreen() {
                     accessibilityLabelledBy="email-label"
                     style={styles.input}
                     placeholder="Enter your email"
-                    placeholderTextColor="#E0EAFE"
+                    placeholderTextColor={TripColors.greenSoft}
                     value={email}
                     onChangeText={setEmail}
                     onFocus={() => setFocused('email')}
@@ -149,7 +149,7 @@ export default function SignInScreen() {
                     accessibilityLabelledBy="password-label"
                     style={styles.input}
                     placeholder={mode === 'signup' ? 'Create a password (8+ characters)' : 'Enter your password'}
-                    placeholderTextColor="#E0EAFE"
+                    placeholderTextColor={TripColors.greenSoft}
                     value={password}
                     onChangeText={setPassword}
                     onFocus={() => setFocused('password')}
@@ -189,7 +189,7 @@ export default function SignInScreen() {
                 disabled={disabled}
                 onPress={submit}
                 style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, disabled && styles.disabled]}>
-                {busy ? <ActivityIndicator color={BLUE} /> : <Text style={styles.buttonText}>{buttonLabel}</Text>}
+                {busy ? <ActivityIndicator color={TripColors.green} /> : <Text style={styles.buttonText}>{buttonLabel}</Text>}
               </Pressable>
               <View style={styles.divider}><View style={styles.line} /><Text style={styles.or}>or</Text><View style={styles.line} /></View>
               <View style={styles.footer}>
@@ -209,27 +209,27 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#FFFFFF' },
-  scrollContent: { flexGrow: 1, alignItems: 'center', backgroundColor: '#EAF0F8' },
-  page: { width: '100%', maxWidth: 620, flexGrow: 1, backgroundColor: BLUE, paddingBottom: 40 },
+  scrollContent: { flexGrow: 1, alignItems: 'center', backgroundColor: TripColors.background },
+  page: { width: '100%', maxWidth: 620, flexGrow: 1, backgroundColor: TripColors.green, paddingBottom: 40 },
   illustration: { width: '100%', aspectRatio: 1.5 },
   form: { width: '100%', maxWidth: 500, alignSelf: 'center', paddingHorizontal: 30, paddingTop: 12 },
   intro: { alignItems: 'center', marginBottom: 24, gap: 8 },
   title: { color: '#FFFFFF', fontSize: 30, fontWeight: '800', letterSpacing: -0.8, textAlign: 'center' },
-  subtitle: { color: '#E0EAFE', fontSize: 16, lineHeight: 23, textAlign: 'center' },
+  subtitle: { color: TripColors.greenSoft, fontSize: 16, lineHeight: 23, textAlign: 'center' },
   fieldGroup: { gap: 10, marginBottom: 20 },
   label: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.8, borderColor: '#FFFFFF', borderRadius: 5, minHeight: 56, paddingLeft: 14, paddingRight: 4, gap: 12, backgroundColor: 'transparent' },
-  fieldFocused: { backgroundColor: '#155CC0', borderColor: '#BFE6FF' },
+  fieldFocused: { backgroundColor: 'rgba(255, 255, 255, 0.08)', borderColor: TripColors.greenSoft },
   input: { flex: 1, minWidth: 0, color: '#FFFFFF', fontSize: 16, paddingVertical: 15, paddingRight: 8, outlineWidth: 0 },
   eyeButton: { minWidth: 44, minHeight: 50, justifyContent: 'center', alignItems: 'center' },
   forgotButton: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', marginTop: -10, marginBottom: 18 },
   link: { color: '#FFFFFF', fontSize: 16, fontWeight: '500' },
   error: { color: '#8D1725', backgroundColor: '#FFF1F2', padding: 12, borderRadius: 5, lineHeight: 21, marginBottom: 16 },
-  message: { color: '#185337', backgroundColor: '#EFFAF3', padding: 12, borderRadius: 5, lineHeight: 21, marginBottom: 16 },
+  message: { color: TripColors.green, backgroundColor: TripColors.greenSoft, padding: 12, borderRadius: 5, lineHeight: 21, marginBottom: 16 },
   button: { minHeight: 56, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center', marginTop: 4 },
-  buttonPressed: { backgroundColor: '#DCEBFF' },
+  buttonPressed: { backgroundColor: TripColors.greenSoft },
   disabled: { opacity: 0.55 },
-  buttonText: { color: BLUE, fontWeight: '800', fontSize: 23 },
+  buttonText: { color: TripColors.green, fontWeight: '800', fontSize: 23 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 26, marginBottom: 13 },
   line: { height: 1.5, backgroundColor: '#FFFFFF', flex: 1 },
   or: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
