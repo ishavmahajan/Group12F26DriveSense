@@ -176,6 +176,8 @@ export function useTripSession() {
 
   return {
     isRecording,
+    // The stopped trip shown under Start/Stop (it has its own Retry)
+    currentTripStartTime: completedTrip?.start_time ?? null,
     busy,
     permissionDenied,
     canAskAgain,

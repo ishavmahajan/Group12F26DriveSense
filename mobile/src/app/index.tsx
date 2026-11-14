@@ -2,8 +2,11 @@ import { SymbolView } from 'expo-symbols';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PendingTripsBanner } from '@/components/pending-trips-banner';
 import { TripSaveStatus } from '@/components/trip-save-status';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
+import { usePendingTrips } from '@/hooks/use-pending-trips';
+import { useRecordingAccountId } from '@/hooks/use-recording-account';
 import { useTripSession } from '@/hooks/use-trip-session';
 
 const RECENT_TRIPS = [
@@ -22,6 +25,7 @@ function showTripAlert(title: string, message: string) {
 export default function HomeScreen() {
   const {
     isRecording,
+    currentTripStartTime,
     busy,
     permissionDenied,
     canAskAgain,
@@ -33,6 +37,12 @@ export default function HomeScreen() {
     savePending,
     retrySave,
   } = useTripSession();
+
+  // Earlier trips still stored on the phone, waiting to upload
+  const pending = usePendingTrips(useRecordingAccountId(), {
+    excludeStartTime: currentTripStartTime,
+    refreshKey: saveStatus,
+  });
 
   // Start is blocked while the previous trip is still saving; Stop never is
   const buttonDisabled = busy || (!isRecording && savePending);
@@ -159,6 +169,12 @@ export default function HomeScreen() {
             </Pressable>
 
             <TripSaveStatus status={saveStatus} onRetry={retrySave} />
+            <PendingTripsBanner
+              pendingCount={pending.pendingCount}
+              uploading={pending.uploading}
+              lastResult={pending.lastResult}
+              onUpload={pending.uploadPending}
+            />
           </View>
 
           <View style={styles.card}>

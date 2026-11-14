@@ -38,6 +38,10 @@ export function buildTripPayload({
   return { start_time: startedAt, end_time: endedAt, readings: validReadings };
 }
 
+// How long one upload may take before it counts as failed. Long enough for a
+// long trip on a slow mobile connection.
+const UPLOAD_TIMEOUT_MS = 30_000;
+
 // Entry point of the save flow: sends the finished trip to the backend
 // (POST /trips) and resolves to the trip's ID once it has been saved.
 // Throws if the backend can't be reached or doesn't save the trip.
@@ -46,26 +50,41 @@ export function buildTripPayload({
 // ID on every attempt for the same trip: if an earlier attempt was already
 // saved, the backend returns that trip instead of saving a duplicate.
 export async function submitTrip(trip: TripPayload, clientTripId: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/trips`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...trip, client_trip_id: clientTripId }),
-  });
+  // Give up on a hanging connection instead of waiting minutes. The trip stays
+  // on the phone, and sending it again is safe because of the client trip ID.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
 
-  if (!response.ok) {
-    // The backend explains what went wrong in { error }
-    const body: unknown = await response.json().catch(() => null);
-    const reason = (body as { error?: unknown } | null)?.error;
-    throw new Error(
-      `Saving the trip failed with status ${response.status}` +
-        (typeof reason === 'string' ? `: ${reason}` : ''),
-    );
-  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/trips`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...trip, client_trip_id: clientTripId }),
+      signal: controller.signal,
+    });
 
-  const body: unknown = await response.json();
-  const tripId = (body as { trip_id?: unknown } | null)?.trip_id;
-  if (typeof tripId !== 'string') {
-    throw new Error('The backend saved the trip but sent no trip ID');
+    if (!response.ok) {
+      // The backend explains what went wrong in { error }
+      const body: unknown = await response.json().catch(() => null);
+      const reason = (body as { error?: unknown } | null)?.error;
+      throw new Error(
+        `Saving the trip failed with status ${response.status}` +
+          (typeof reason === 'string' ? `: ${reason}` : ''),
+      );
+    }
+
+    const body: unknown = await response.json();
+    const tripId = (body as { trip_id?: unknown } | null)?.trip_id;
+    if (typeof tripId !== 'string') {
+      throw new Error('The backend saved the trip but sent no trip ID');
+    }
+    return tripId;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`Saving the trip timed out after ${UPLOAD_TIMEOUT_MS / 1000} seconds`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-  return tripId;
 }
