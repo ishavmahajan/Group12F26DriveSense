@@ -1,0 +1,109 @@
+import { SymbolView } from 'expo-symbols';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { TripColors } from '@/constants/theme';
+import type { PendingUploadResult } from '@/hooks/use-pending-trips';
+
+type PendingTripsBannerProps = {
+  pendingCount: number;
+  uploading: boolean;
+  lastResult: PendingUploadResult;
+  onUpload: () => void;
+};
+
+const WARNING_COLOR = '#B54708';
+const WARNING_SOFT = '#FEF0C7';
+
+function tripsLabel(count: number) {
+  return `${count} ${count === 1 ? 'trip' : 'trips'}`;
+}
+
+// Shown on Home when earlier trips are still stored on the phone waiting to
+// upload, with a button to try uploading them again.
+export function PendingTripsBanner({
+  pendingCount,
+  uploading,
+  lastResult,
+  onUpload,
+}: PendingTripsBannerProps) {
+  if (uploading) {
+    return (
+      <View style={styles.banner} accessibilityLiveRegion="polite">
+        <ActivityIndicator size="small" color={WARNING_COLOR} />
+        <Text style={styles.text}>Uploading {tripsLabel(pendingCount)}…</Text>
+      </View>
+    );
+  }
+
+  if (pendingCount === 0) {
+    if (lastResult !== 'all-uploaded') return null;
+    return (
+      <View style={[styles.banner, styles.doneBanner]} accessibilityLiveRegion="polite">
+        <SymbolView
+          name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }}
+          tintColor={TripColors.green}
+          size={16}
+        />
+        <Text style={[styles.text, styles.doneText]}>All saved trips are uploaded.</Text>
+      </View>
+    );
+  }
+
+  const message =
+    lastResult === 'some-failed'
+      ? `${tripsLabel(pendingCount)} still waiting to upload. Check your connection and try again.`
+      : `${tripsLabel(pendingCount)} saved on this phone ${pendingCount === 1 ? 'is' : 'are'} waiting to upload.`;
+
+  return (
+    <View style={styles.banner} accessibilityRole={lastResult === 'some-failed' ? 'alert' : undefined}>
+      <SymbolView
+        name={{ ios: 'icloud.and.arrow.up', android: 'cloud_upload', web: 'cloud_upload' }}
+        tintColor={WARNING_COLOR}
+        size={16}
+      />
+      <Text style={styles.text}>{message}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Upload saved trips now"
+        hitSlop={8}
+        onPress={onUpload}
+        style={({ pressed }) => pressed && styles.pressed}>
+        <Text style={styles.action}>Upload now</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: WARNING_SOFT,
+  },
+  doneBanner: {
+    backgroundColor: TripColors.greenSoft,
+  },
+  text: {
+    flex: 1,
+    color: WARNING_COLOR,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  doneText: {
+    color: TripColors.green,
+  },
+  action: {
+    color: WARNING_COLOR,
+    fontSize: 14,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});
