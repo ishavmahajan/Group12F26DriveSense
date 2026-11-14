@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import {
   TabList,
   Tabs,
@@ -48,7 +49,7 @@ function TabBar({ children, style, ...props }: TabListProps) {
   );
 }
 
-function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>) {
   const label = typeof children === 'string' ? children : 'Home';
   const icon = ICONS[label as keyof typeof ICONS] ?? ICONS.Home;
   const color = isFocused ? TripColors.green : TripColors.muted;

@@ -131,7 +131,7 @@ export default function HomeScreen() {
             ) : null}
                         {motionUnavailable ? (
               <Text style={styles.permissionMessage}>
-                Motion sensor isn't available on this device. The trip will be recorded with GPS only.
+                Motion sensor isn&apos;t available on this device. The trip will be recorded with GPS only.
               </Text>
             ) : motionCapturing ? (
               <Text style={styles.captureInfo}>Motion sensor: recording</Text>

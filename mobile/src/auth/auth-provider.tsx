@@ -8,13 +8,10 @@ const AuthContext = createContext<AuthState>({ session: null, loading: true, err
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [state, setState] = useState<AuthState>({ session: null, loading: true, error: null });
+  const [state, setState] = useState<AuthState>({ session: null, loading: !!supabase, error: supabase ? null : 'Sign-in is not configured. Set the Supabase public environment variables.' });
   useEffect(() => {
     const client = supabase;
-    if (!client) {
-      setState({ session: null, loading: false, error: 'Sign-in is not configured. Set the Supabase public environment variables.' });
-      return;
-    }
+    if (!client) return;
     let alive = true;
     let receivedEvent = false;
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {

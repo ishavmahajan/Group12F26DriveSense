@@ -33,13 +33,17 @@ export function useTripSession() {
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   useEffect(() => {
     if (isRecording || busy) return beginAccountActivity();
   }, [isRecording, busy]);
 
   useEffect(() => {
     if (!isRecording || !startedAt) return;
-    setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, [isRecording, startedAt]);
@@ -63,13 +67,14 @@ export function useTripSession() {
   // a trip stays with the account that recorded it.
   const accountId = useRecordingAccountId();
   // Retain an interrupted recording under its original owner when auth changes.
-  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, accountId });
-  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, accountId }; });
+  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId });
+  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId }; });
   useEffect(() => () => {
     const trip = snapshot.current;
     if (!trip.isRecording) return;
-    const lastTimestamp = [...trip.readings, ...trip.motionReadings].reduce((latest, r) => Math.max(latest, Date.parse(r.recorded_at)), Date.now());
-    const payload = buildTripPayload({ ...trip, endedAt: new Date(lastTimestamp).toISOString() });
+    const motionReadings = trip.getMotionReadings();
+    const lastTimestamp = [...trip.readings, ...motionReadings].reduce((latest, r) => Math.max(latest, Date.parse(r.recorded_at)), Date.now());
+    const payload = buildTripPayload({ ...trip, motionReadings, endedAt: new Date(lastTimestamp).toISOString() });
     if (payload) void saveLocalTrip(trip.accountId, payload).catch(() => console.warn('Could not retain interrupted trip.'));
   }, []);
   // Which account each stopped trip was first saved under, so Retry keeps it there
@@ -182,6 +187,7 @@ export function useTripSession() {
       }
 
       const granted = await requestPermission();
+      if (!mountedRef.current) return 'ignored' as const;
       if (!granted) {
         setPermissionDenied(true);
         return 'denied' as const;
@@ -189,6 +195,7 @@ export function useTripSession() {
 
       setPermissionDenied(false);
       await startCapture();
+      if (!mountedRef.current) { stopCapture(); return 'ignored' as const; }
       // Only after GPS is running. If there's no sensor, the trip continues with GPS only.
       await motion.startCapture();
       return 'started' as const;

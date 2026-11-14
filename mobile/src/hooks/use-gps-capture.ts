@@ -31,11 +31,13 @@ export function useGpsCapture() {
 
   // Holds the running location "watcher" so we can switch it off later
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
+  const generationRef = useRef(0);
   const startMsRef = useRef(0); // when the trip started (ms)
   const lastReadingMsRef = useRef(0); // time of the newest reading (ms)
 
   // Stop listening and record when the trip ended
   const stopCapture = useCallback(() => {
+    generationRef.current += 1;
     if (!subscriptionRef.current) return; // nothing is running
     subscriptionRef.current.remove();
     subscriptionRef.current = null;
@@ -47,6 +49,7 @@ export function useGpsCapture() {
 
   // Start listening (call only after permission is granted)
   const startCapture = useCallback(async () => {
+    const generation = ++generationRef.current;
     // Safety: never run two watchers at the same time
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
@@ -59,13 +62,14 @@ export function useGpsCapture() {
     setEndedAt(null);
 
     try {
-      subscriptionRef.current = await Location.watchPositionAsync(
+      const subscription = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.High,
           timeInterval: 1000, // about one reading per second (Android)
           distanceInterval: 0, // don't wait for the phone to move
         },
         (location) => {
+          if (generation !== generationRef.current) return;
           const { latitude, longitude, speed } = location.coords;
 
           // Skip impossible coordinates
@@ -85,6 +89,8 @@ export function useGpsCapture() {
           setReadings((previous) => [...previous, reading]);
         },
       );
+      if (generation !== generationRef.current) { subscription.remove(); throw new Error('Trip start cancelled.'); }
+      subscriptionRef.current = subscription;
     } catch (error) {
       // Tested on Expo web (macOS / Chrome): watchPositionAsync throws when
       // location is unavailable. isRecording stays false and no watcher is left.
@@ -102,6 +108,7 @@ export function useGpsCapture() {
   // If the screen closes, make sure the watcher is switched off
   useEffect(() => {
     return () => {
+      generationRef.current += 1;
       subscriptionRef.current?.remove();
     };
   }, []);
