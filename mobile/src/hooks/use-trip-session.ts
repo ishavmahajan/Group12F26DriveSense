@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
 import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
+import { listLocalTrips, markLocalTripSynced, saveLocalTrip } from '@/storage/local-trips';
+// Placeholder account until sign-in exists (see use-recording-account.ts)
+import { useRecordingAccountId } from '@/hooks/use-recording-account';
 import {
   distanceKm,
   formatClock,
@@ -47,11 +50,39 @@ export function useTripSession() {
   // same moment sees it before the screen has re-rendered.
   const savingRef = useRef(false);
 
-  const saveTrip = useCallback(async (trip: TripPayload) => {
+  // The account that recorded the trip. It's captured when the save starts, so
+  // a trip stays with the account that recorded it.
+  const accountId = useRecordingAccountId();
+  // Which account each stopped trip was first saved under, so Retry keeps it there
+  const recordedByRef = useRef(new Map<string, string>());
+
+  // Development only: show in the Metro logs what's stored on the phone, so
+  // keeping trips across app restarts can be checked before History shows them
+  useEffect(() => {
+    if (__DEV__) logLocalTrips(accountId, 'App opened');
+  }, [accountId]);
+
+  const saveTrip = useCallback(async (trip: TripPayload, recordedBy: string) => {
     const tripKey = trip.start_time;
     savingRef.current = true;
     try {
+      // Keep the trip on the phone first, so it isn't lost if the upload fails
+      // or the app closes. Saving it again (Retry) returns the stored trip.
+      let localTripId: string | null = null;
+      try {
+        localTripId = (await saveLocalTrip(recordedBy, trip)).clientTripId;
+        if (__DEV__) await logLocalTrips(recordedBy, 'Trip kept on phone');
+      } catch (error) {
+        // Not being able to store it locally shouldn't stop the upload
+        console.warn('Could not keep trip on the phone:', error);
+      }
+
       const tripId = await submitTrip(trip);
+      if (localTripId) {
+        await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
+          console.warn('Could not mark the trip as synced on the phone:', error),
+        );
+      }
       setSaveResult({ tripKey, status: 'saved', tripId });
     } catch (error) {
       console.warn('Could not save trip:', error);
@@ -64,8 +95,9 @@ export function useTripSession() {
   useEffect(() => {
     if (!completedTrip || sentTripsRef.current.has(completedTrip.start_time)) return;
     sentTripsRef.current.add(completedTrip.start_time);
-    saveTrip(completedTrip);
-  }, [completedTrip, saveTrip]);
+    recordedByRef.current.set(completedTrip.start_time, accountId);
+    saveTrip(completedTrip, accountId);
+  }, [completedTrip, saveTrip, accountId]);
 
   // 'idle' until a trip is stopped, then 'saving' until its save finishes
   const saveStatus: SaveStatus = !completedTrip
@@ -84,7 +116,7 @@ export function useTripSession() {
   function retrySave() {
     if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
     setSaveResult(null);
-    saveTrip(completedTrip);
+    saveTrip(completedTrip, recordedByRef.current.get(completedTrip.start_time) ?? accountId);
   }
 
   const elapsedSeconds = useMemo(() => {
@@ -144,4 +176,19 @@ export function useTripSession() {
     savePending: saveStatus === 'saving',
     retrySave,
   };
+}
+
+// Development only: one log line summarizing an account's trips on the phone
+async function logLocalTrips(accountId: string, reason: string) {
+  try {
+    const trips = await listLocalTrips(accountId);
+    const pending = trips.filter((trip) => trip.status === 'pending').length;
+    console.log(
+      `[local trips] ${reason}: ${trips.length} stored for this account ` +
+        `(${pending} pending, ${trips.length - pending} synced)` +
+        (trips[0] ? `; newest ${trips[0].startTime}, ${trips[0].gpsReadingCount} GPS readings` : ''),
+    );
+  } catch (error) {
+    console.warn('[local trips] could not read trips on the phone:', error);
+  }
 }
