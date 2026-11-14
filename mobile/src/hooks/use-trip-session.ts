@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { randomUUID } from 'expo-crypto';
+
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
 import { useMotionCapture } from '@/hooks/use-motion-capture'; // AB#44
 import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
+import { listLocalTrips, markLocalTripSynced, saveLocalTrip } from '@/storage/local-trips';
+// Placeholder account until sign-in exists (see use-recording-account.ts)
+import { useRecordingAccountId } from '@/hooks/use-recording-account';
 import {
   distanceKm,
   formatClock,
@@ -49,11 +54,50 @@ export function useTripSession() {
   // same moment sees it before the screen has re-rendered.
   const savingRef = useRef(false);
 
-  const saveTrip = useCallback(async (trip: TripPayload) => {
+  // The account that recorded the trip. It's captured when the save starts, so
+  // a trip stays with the account that recorded it.
+  const accountId = useRecordingAccountId();
+  // Which account each stopped trip was first saved under, so Retry keeps it there
+  const recordedByRef = useRef(new Map<string, string>());
+  // Backup trip IDs for trips that couldn't be stored on the phone, so Retry
+  // in this session still sends the same ID
+  const fallbackTripIdsRef = useRef(new Map<string, string>());
+
+  // Development only: show in the Metro logs what's stored on the phone, so
+  // keeping trips across app restarts can be checked before History shows them
+  useEffect(() => {
+    if (__DEV__) logLocalTrips(accountId, 'App opened');
+  }, [accountId]);
+
+  const saveTrip = useCallback(async (trip: TripPayload, recordedBy: string) => {
     const tripKey = trip.start_time;
     savingRef.current = true;
     try {
-      const tripId = await submitTrip(trip);
+      // Keep the trip on the phone first, so it isn't lost if the upload fails
+      // or the app closes. Saving it again (Retry) returns the stored trip.
+      let localTripId: string | null = null;
+      try {
+        localTripId = (await saveLocalTrip(recordedBy, trip)).clientTripId;
+        if (__DEV__) await logLocalTrips(recordedBy, 'Trip kept on phone');
+      } catch (error) {
+        // Not being able to store it locally shouldn't stop the upload
+        console.warn('Could not keep trip on the phone:', error);
+      }
+
+      // The same ID goes with every attempt for this trip, so a repeated
+      // upload (Retry after a lost response) can't create a duplicate
+      let clientTripId = localTripId ?? fallbackTripIdsRef.current.get(tripKey);
+      if (!clientTripId) {
+        clientTripId = randomUUID();
+        fallbackTripIdsRef.current.set(tripKey, clientTripId);
+      }
+
+      const tripId = await submitTrip(trip, clientTripId);
+      if (localTripId) {
+        await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
+          console.warn('Could not mark the trip as synced on the phone:', error),
+        );
+      }
       setSaveResult({ tripKey, status: 'saved', tripId });
     } catch (error) {
       console.warn('Could not save trip:', error);
@@ -66,8 +110,9 @@ export function useTripSession() {
   useEffect(() => {
     if (!completedTrip || sentTripsRef.current.has(completedTrip.start_time)) return;
     sentTripsRef.current.add(completedTrip.start_time);
-    saveTrip(completedTrip);
-  }, [completedTrip, saveTrip]);
+    recordedByRef.current.set(completedTrip.start_time, accountId);
+    saveTrip(completedTrip, accountId);
+  }, [completedTrip, saveTrip, accountId]);
 
   // 'idle' until a trip is stopped, then 'saving' until its save finishes
   const saveStatus: SaveStatus = !completedTrip
@@ -78,15 +123,14 @@ export function useTripSession() {
 
   // Try again after a failed save. Extra taps while a retry is running are ignored.
   //
-  // Known limitation: if the backend saved the trip but the app never got the
-  // response (for example, the connection dropped right after the request was
-  // sent), the save shows as failed and Retry saves the trip a second time,
-  // creating a duplicate in History. Preventing that needs the backend to
-  // recognize a repeated trip (e.g. a client-generated trip ID).
+  // Safe even if the backend saved the trip but the app never got the response
+  // (for example, the connection dropped right after sending): Retry sends the
+  // same trip ID, and the backend returns the trip it already saved instead of
+  // creating a duplicate.
   function retrySave() {
     if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
     setSaveResult(null);
-    saveTrip(completedTrip);
+    saveTrip(completedTrip, recordedByRef.current.get(completedTrip.start_time) ?? accountId);
   }
 
   const elapsedSeconds = useMemo(() => {
@@ -137,6 +181,8 @@ export function useTripSession() {
 
   return {
     isRecording,
+    // The stopped trip shown under Start/Stop (it has its own Retry)
+    currentTripStartTime: completedTrip?.start_time ?? null,
     busy,
     permissionDenied,
     canAskAgain,
@@ -154,4 +200,19 @@ export function useTripSession() {
         lastMotionReading: motion.lastReading,
     getMotionReadings: motion.getReadings,
   };
+}
+
+// Development only: one log line summarizing an account's trips on the phone
+async function logLocalTrips(accountId: string, reason: string) {
+  try {
+    const trips = await listLocalTrips(accountId);
+    const pending = trips.filter((trip) => trip.status === 'pending').length;
+    console.log(
+      `[local trips] ${reason}: ${trips.length} stored for this account ` +
+        `(${pending} pending, ${trips.length - pending} synced)` +
+        (trips[0] ? `; newest ${trips[0].startTime}, ${trips[0].gpsReadingCount} GPS readings` : ''),
+    );
+  } catch (error) {
+    console.warn('[local trips] could not read trips on the phone:', error);
+  }
 }

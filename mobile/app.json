@@ -34,11 +34,12 @@
         }
       ],
       [
-         "expo-location",
+        "expo-location",
         {
           "locationWhenInUsePermission": "Allow DriveSense to access your location while using the app."
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

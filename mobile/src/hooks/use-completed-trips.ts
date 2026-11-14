@@ -56,11 +56,17 @@ export function useCompletedTrips() {
     apply(await request());
   }, [apply, request]);
 
+  // Like refresh, but without the pull-to-refresh spinner. Used when the
+  // screen comes back into focus, so newly uploaded trips appear.
+  const refreshQuietly = useCallback(async () => {
+    apply(await request());
+  }, [apply, request]);
+
   // First load when the screen opens; status already starts as 'loading'
   useEffect(() => {
     request().then(apply);
     return () => requestRef.current?.abort();
   }, [apply, request]);
 
-  return { trips, status, refreshing, reload, refresh };
+  return { trips, status, refreshing, reload, refresh, refreshQuietly };
 }

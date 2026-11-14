@@ -6,24 +6,25 @@ import type { CompletedTrip } from '@/types/trip';
 import { formatTripDate, formatTripDuration, formatTripTime } from '@/utils/trip-format';
 
 type TripListItemProps = {
-  trip: CompletedTrip;
-  onPress: () => void;
-};
+  trip: Pick<CompletedTrip, 'start_time' | 'end_time'>;
+} & (
+  | { pending?: false; onPress: () => void }
+  // Stored on the phone but not uploaded yet: shown, but can't be opened
+  | { pending: true; onPress?: undefined }
+);
+
+const PENDING_COLOR = '#B54708';
 
 // One row in the History list: the trip's date, its times and how long it lasted.
-// Pressing it opens that trip's details.
-export function TripListItem({ trip, onPress }: TripListItemProps) {
+// Pressing it opens that trip's details. A pending trip is marked "Waiting to
+// upload" and can't be opened, because its details come from the backend.
+export function TripListItem({ trip, pending, onPress }: TripListItemProps) {
   const date = formatTripDate(trip.start_time);
   const duration = formatTripDuration(trip.start_time, trip.end_time);
   const times = `${formatTripTime(trip.start_time)} – ${formatTripTime(trip.end_time)}`;
 
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}`}
-      accessibilityHint="Opens the trip details">
+  const content = (
+    <>
       <View style={styles.icon}>
         <SymbolView
           name={{ ios: 'car.fill', android: 'directions_car', web: 'directions_car' }}
@@ -34,15 +35,49 @@ export function TripListItem({ trip, onPress }: TripListItemProps) {
       <View style={styles.copy}>
         <Text style={styles.date}>{date}</Text>
         <Text style={styles.times}>{times}</Text>
+        {pending ? (
+          <View style={styles.pendingLine}>
+            <SymbolView
+              name={{ ios: 'icloud.and.arrow.up', android: 'cloud_upload', web: 'cloud_upload' }}
+              tintColor={PENDING_COLOR}
+              size={13}
+            />
+            <Text style={styles.pendingText}>Waiting to upload</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.durationPill}>
         <Text style={styles.durationText}>{duration}</Text>
       </View>
-      <SymbolView
-        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-        tintColor="#C5CAD3"
-        size={12}
-      />
+      {pending ? null : (
+        <SymbolView
+          name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+          tintColor="#C5CAD3"
+          size={12}
+        />
+      )}
+    </>
+  );
+
+  if (pending) {
+    return (
+      <View
+        style={styles.row}
+        accessible
+        accessibilityLabel={`Trip on ${date}, ${times}, ${duration}, waiting to upload`}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}`}
+      accessibilityHint="Opens the trip details">
+      {content}
     </Pressable>
   );
 }
@@ -104,6 +139,17 @@ const styles = StyleSheet.create({
   durationText: {
     color: TripColors.text,
     fontSize: 13,
+    fontWeight: '600',
+  },
+  pendingLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  pendingText: {
+    color: PENDING_COLOR,
+    fontSize: 12,
     fontWeight: '600',
   },
 });
