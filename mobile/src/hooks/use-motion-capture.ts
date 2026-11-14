@@ -117,6 +117,7 @@ export function useMotionCapture() {
     readingCount,
     lastReading,
     readings: completedReadings,
+    getReadings: useCallback(() => [...readingsRef.current], []),
     startCapture,
     stopCapture,
   };
