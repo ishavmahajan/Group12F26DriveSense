@@ -1,3 +1,4 @@
+import { beginAccountActivity } from '@/auth/account-activity';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { submitTrip } from '@/services/trip-service';
@@ -53,6 +54,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
   const uploadPending = useCallback(async () => {
     if (uploadingRef.current) return;
     uploadingRef.current = true;
+    const endActivity = beginAccountActivity();
     setUploading(true);
     setLastResult(null);
 
@@ -75,6 +77,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
       setLastResult(failed > 0 ? 'some-failed' : 'all-uploaded');
       setUploading(false);
       uploadingRef.current = false;
+      endActivity();
     }
   }, [accountId, excludeStartTime, load]);
 
