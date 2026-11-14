@@ -109,7 +109,7 @@ export function useTripSession() {
         fallbackTripIdsRef.current.set(tripKey, clientTripId);
       }
 
-      const tripId = await submitTrip(trip, clientTripId);
+      const tripId = await submitTrip(trip, clientTripId, recordedBy);
       if (localTripId) {
         await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
           console.warn('Could not mark the trip as synced on the phone:', error),

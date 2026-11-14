@@ -1,10 +1,11 @@
+import { authenticatedFetch } from './api-client';
 import { API_BASE_URL } from '@/config/api';
 import type { CompletedTrip } from '@/types/trip';
 
 // Asks the backend for the driver's completed trips. The backend returns them
 // newest first, so the order is kept as-is.
 export async function fetchCompletedTrips(signal?: AbortSignal): Promise<CompletedTrip[]> {
-  const response = await fetch(`${API_BASE_URL}/trips`, { signal });
+  const response = await authenticatedFetch(`${API_BASE_URL}/trips`, { signal });
 
   if (!response.ok) {
     throw new Error(`Loading trips failed with status ${response.status}`);
@@ -30,7 +31,7 @@ export class TripNotFoundError extends Error {
 
 // Asks the backend for one completed trip, for the trip details screen.
 export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal): Promise<CompletedTrip> {
-  const response = await fetch(`${API_BASE_URL}/trips/${encodeURIComponent(tripId)}`, { signal });
+  const response = await authenticatedFetch(`${API_BASE_URL}/trips/${encodeURIComponent(tripId)}`, { signal });
 
   // 400 means the ID isn't a valid trip ID, so there's no such trip either
   if (response.status === 404 || response.status === 400) {
