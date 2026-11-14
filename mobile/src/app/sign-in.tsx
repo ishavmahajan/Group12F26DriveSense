@@ -102,7 +102,7 @@ export default function SignInScreen() {
           automaticallyAdjustKeyboardInsets>
           <View style={styles.page}>
             <Image
-              source={require('@/assets/images/login-header-green.png')}
+              source={require('@/assets/images/login-header-brand.png')}
               style={styles.illustration}
               contentFit="contain"
               accessibilityLabel="DriveSense. A driver on the road toward the city."
