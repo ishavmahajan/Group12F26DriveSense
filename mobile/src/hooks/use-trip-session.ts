@@ -40,9 +40,10 @@ export function useTripSession() {
     return () => clearInterval(id);
   }, [isRecording, startedAt]);
 
-  const completedTrip = useMemo(
-    () => buildTripPayload({ startedAt, endedAt, readings }),
-    [startedAt, endedAt, readings],
+    const completedTrip = useMemo(
+    () =>
+      buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings }),
+    [startedAt, endedAt, readings, motion.readings],
   );
 
   // Save each finished trip once. A trip is identified by its start time.
@@ -73,6 +74,7 @@ export function useTripSession() {
     const tripKey = trip.start_time;
     savingRef.current = true;
     try {
+           
       // Keep the trip on the phone first, so it isn't lost if the upload fails
       // or the app closes. Saving it again (Retry) returns the stored trip.
       let localTripId: string | null = null;
@@ -198,7 +200,7 @@ export function useTripSession() {
     motionUnavailable: motion.sensorUnavailable,
     motionReadingCount: motion.readingCount,
         lastMotionReading: motion.lastReading,
-    getMotionReadings: motion.getReadings,
+   
   };
 }
 

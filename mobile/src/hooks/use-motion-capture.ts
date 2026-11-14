@@ -31,6 +31,9 @@ export function useMotionCapture() {
   const [sensorUnavailable, setSensorUnavailable] = useState(false);
   const [readingCount, setReadingCount] = useState(0);
     const [lastReading, setLastReading] = useState<MotionReading | null>(null);
+      // This trip's readings, set when capture stops. State (not the ref) so the
+  // save flow re-runs once they're ready.
+  const [completedReadings, setCompletedReadings] = useState<MotionReading[]>([]);
 
 
   // Stop listening. Safe to call when nothing is running.
@@ -42,6 +45,7 @@ export function useMotionCapture() {
     setIsCapturing(false);
     setReadingCount(readingsRef.current.length);
         setLastReading(readingsRef.current.at(-1) ?? null);
+            setCompletedReadings([...readingsRef.current]);
   }, []);
 
   // Start listening. Resolves to false (and never throws) if the phone has
@@ -54,6 +58,7 @@ export function useMotionCapture() {
     readingsRef.current = []; // each trip starts with an empty list
     setReadingCount(0);
         setLastReading(null);
+            setCompletedReadings([]);
     setIsCapturing(false);
 
     let available = false;
@@ -96,8 +101,6 @@ export function useMotionCapture() {
     return true;
   }, []);
 
-  // A copy of this trip's readings (used by the save flow in AB#49)
-  const getReadings = useCallback(() => [...readingsRef.current], []);
 
   // If the screen closes, make sure the listener is switched off
   useEffect(() => {
@@ -108,5 +111,13 @@ export function useMotionCapture() {
     };
   }, []);
 
-    return { isCapturing, sensorUnavailable, readingCount, lastReading, startCapture, stopCapture, getReadings };
+      return {
+    isCapturing,
+    sensorUnavailable,
+    readingCount,
+    lastReading,
+    readings: completedReadings,
+    startCapture,
+    stopCapture,
+  };
 }

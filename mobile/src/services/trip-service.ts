@@ -1,18 +1,34 @@
 import { API_BASE_URL } from '@/config/api';
 import type { GpsReading } from '@/hooks/use-gps-capture';
+import type { MotionReading } from '@/hooks/use-motion-capture';
 
 // The exact shape the backend expects for POST /trips
 export type TripPayload = {
   start_time: string; // ISO date-time
   end_time: string; // ISO date-time
   readings: GpsReading[];
+    motion_readings: MotionReading[];
 };
 
 type CompletedTripInput = {
   startedAt: string | null;
   endedAt: string | null;
   readings: GpsReading[];
+    motionReadings: MotionReading[];
 };
+
+
+// The backend accepts at most 10,000 motion readings per trip
+// (about 17 minutes at 10 readings per second).
+const MAX_MOTION_READINGS = 10000;
+
+// For long trips, keep evenly spaced readings across the whole trip
+// (first and last included) so the backend doesn't reject it.
+function limitReadings<T>(items: T[], max: number): T[] {
+  if (items.length <= max) return items;
+  const step = (items.length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => items[Math.round(i * step)]);
+}
 
 // Turns a finished trip into the object the backend wants.
 // Returns null if the trip isn't finished or its times don't make sense.
@@ -20,6 +36,7 @@ export function buildTripPayload({
   startedAt,
   endedAt,
   readings,
+    motionReadings,
 }: CompletedTripInput): TripPayload | null {
   if (!startedAt || !endedAt) return null; // still running, or never started
 
@@ -29,13 +46,21 @@ export function buildTripPayload({
     return null;
   }
 
-  // The backend rejects the whole trip if a reading falls outside the trip's time window
-  const validReadings = readings.filter((reading) => {
-    const recordedMs = Date.parse(reading.recorded_at);
+    // The backend rejects the whole trip if a reading falls outside the trip's time window
+  const inTrip = (recordedAt: string) => {
+    const recordedMs = Date.parse(recordedAt);
     return recordedMs >= startMs && recordedMs <= endMs;
-  });
+  };
 
-  return { start_time: startedAt, end_time: endedAt, readings: validReadings };
+  return {
+    start_time: startedAt,
+    end_time: endedAt,
+    readings: readings.filter((reading) => inTrip(reading.recorded_at)),
+    motion_readings: limitReadings(
+      motionReadings.filter((reading) => inTrip(reading.recorded_at)),
+      MAX_MOTION_READINGS,
+    ),
+  };
 }
 
 // How long one upload may take before it counts as failed. Long enough for a
