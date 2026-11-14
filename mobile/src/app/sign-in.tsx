@@ -90,7 +90,7 @@ export default function SignInScreen() {
     : mode === 'reset'
       ? 'Enter your email and we’ll send you a reset link.'
       : 'Log in to your DriveSense account\nand stay in control.';
-  const buttonLabel = mode === 'signup' ? 'Sign Up' : mode === 'reset' ? 'Send Reset Link' : 'Log In';
+  const buttonLabel = mode === 'signup' ? 'Sign Up' : mode === 'reset' ? 'Send Reset Link' : 'LOG IN';
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -197,7 +197,7 @@ export default function SignInScreen() {
               <View style={styles.footer}>
                 <Text style={styles.footerText}>{mode === 'login' ? 'Don’t have an account?' : 'Already have an account?'}</Text>
                 <Pressable accessibilityRole="button" disabled={busy} onPress={() => changeMode(mode === 'login' ? 'signup' : 'login')} style={styles.footerButton}>
-                  <Text style={[styles.link, styles.footerLink]}>{mode === 'login' ? 'Sign Up' : 'Log In'}</Text>
+                  <Text style={[styles.link, styles.footerLink]}>{mode === 'login' ? 'Sign Up' : 'LOG IN'}</Text>
                 </Pressable>
               </View>
             </View>
