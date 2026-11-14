@@ -72,8 +72,15 @@ test('Supabase password sign-in, persisted session restore and local sign-out', 
   assert.ok(stored.has('test-session'));
   const restored = createClient('https://test.supabase.co', 'public-key', options);
   assert.equal((await restored.auth.getSession()).data.session.user.id, 'account-a');
+  const events = [];
+  const { data: { subscription } } = restored.auth.onAuthStateChange((event, session) => { events.push({ event, session }); });
   assert.equal((await restored.auth.signOut({ scope: 'local' })).error, null);
   assert.equal((await restored.auth.getSession()).data.session, null);
   assert.equal(stored.has('test-session'), false);
   assert.ok(calls.some((url) => url.includes('scope=local')));
+  assert.ok(events.some(({ event, session }) => event === 'SIGNED_OUT' && session === null));
+  const reopened = createClient('https://test.supabase.co', 'public-key', options);
+  assert.equal((await reopened.auth.getSession()).data.session, null);
+  await assert.rejects(createAuthenticatedRequest(reopened.auth, () => assert.fail('Signed-out requests must not reach the API'))('/trips'), /sign in again/);
+  subscription.unsubscribe();
 });
