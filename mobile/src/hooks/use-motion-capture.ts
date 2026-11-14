@@ -5,13 +5,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // and well below Android's 200 Hz limit (no extra permission needed).
 const UPDATE_INTERVAL_MS = 100;
 
-// One accelerometer reading. x, y and z are in g-force (1 g = 9.81 m/s²).
-// Units and timestamp format are finalised in AB#46.
+// expo-sensors reports acceleration in g-force (1 g = 9.81 m/s²).
+// Sent with every reading so the backend and scoring know the unit.
+export const MOTION_UNIT = 'g';
+
+// One accelerometer reading. The field names match the backend (POST /trips,
+// motion_readings table) so the save step (AB#49) can send them as they are.
 export type MotionReading = {
-  recorded_at: string; // ISO date-time
-  x: number;
-  y: number;
-  z: number;
+  recorded_at: string; // ISO date-time from the phone's clock
+  accel_x: number;
+  accel_y: number;
+  accel_z: number;
+  unit: typeof MOTION_UNIT;
 };
 
 export function useMotionCapture() {
@@ -25,6 +30,8 @@ export function useMotionCapture() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [sensorUnavailable, setSensorUnavailable] = useState(false);
   const [readingCount, setReadingCount] = useState(0);
+    const [lastReading, setLastReading] = useState<MotionReading | null>(null);
+
 
   // Stop listening. Safe to call when nothing is running.
   const stopCapture = useCallback(() => {
@@ -34,6 +41,7 @@ export function useMotionCapture() {
     subscriptionRef.current = null;
     setIsCapturing(false);
     setReadingCount(readingsRef.current.length);
+        setLastReading(readingsRef.current.at(-1) ?? null);
   }, []);
 
   // Start listening. Resolves to false (and never throws) if the phone has
@@ -45,6 +53,7 @@ export function useMotionCapture() {
     subscriptionRef.current = null;
     readingsRef.current = []; // each trip starts with an empty list
     setReadingCount(0);
+        setLastReading(null);
     setIsCapturing(false);
 
     let available = false;
@@ -63,7 +72,17 @@ export function useMotionCapture() {
     try {
       Accelerometer.setUpdateInterval(UPDATE_INTERVAL_MS);
       subscriptionRef.current = Accelerometer.addListener(({ x, y, z }) => {
-        readingsRef.current.push({ recorded_at: new Date().toISOString(), x, y, z });
+        // The backend rejects the whole trip if one value isn't a real number
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+        readingsRef.current.push({
+          // The sensor's own timestamp counts from when the phone was switched on,
+          // not clock time, so use the phone's clock like the GPS readings do.
+          recorded_at: new Date().toISOString(),
+          accel_x: x,
+          accel_y: y,
+          accel_z: z,
+          unit: MOTION_UNIT,
+        });
       });
     } catch (error) {
       console.warn('Could not start the accelerometer:', error);
@@ -89,5 +108,5 @@ export function useMotionCapture() {
     };
   }, []);
 
-  return { isCapturing, sensorUnavailable, readingCount, startCapture, stopCapture, getReadings };
+    return { isCapturing, sensorUnavailable, readingCount, lastReading, startCapture, stopCapture, getReadings };
 }

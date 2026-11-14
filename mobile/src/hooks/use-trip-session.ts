@@ -197,6 +197,7 @@ export function useTripSession() {
     motionCapturing: motion.isCapturing,
     motionUnavailable: motion.sensorUnavailable,
     motionReadingCount: motion.readingCount,
+        lastMotionReading: motion.lastReading,
     getMotionReadings: motion.getReadings,
   };
 }

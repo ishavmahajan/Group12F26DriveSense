@@ -39,6 +39,7 @@ export default function HomeScreen() {
     motionCapturing,
     motionUnavailable,
     motionReadingCount,
+        lastMotionReading,
   } = useTripSession();
 
   // Earlier trips still stored on the phone, waiting to upload
@@ -135,7 +136,12 @@ export default function HomeScreen() {
             ) : motionCapturing ? (
               <Text style={styles.captureInfo}>Motion sensor: recording</Text>
             ) : !isRecording && motionReadingCount > 0 ? (
-              <Text style={styles.captureInfo}>Motion readings: {motionReadingCount}</Text>
+                            <Text style={styles.captureInfo}>
+                Motion readings: {motionReadingCount}
+                {lastMotionReading
+                  ? `\nLast: ${lastMotionReading.accel_x.toFixed(2)}, ${lastMotionReading.accel_y.toFixed(2)}, ${lastMotionReading.accel_z.toFixed(2)} ${lastMotionReading.unit}`
+                  : null}
+              </Text>
             ) : null}
             <View style={styles.stats}>
               {(
