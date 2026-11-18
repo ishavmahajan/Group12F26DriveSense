@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PendingTripsBanner } from '@/components/pending-trips-banner';
@@ -40,6 +40,7 @@ export default function HomeScreen() {
     motionUnavailable,
     motionReadingCount,
         lastMotionReading,
+            backgroundDenied,
   } = useTripSession();
 
   // Earlier trips still stored on the phone, waiting to upload
@@ -121,6 +122,24 @@ export default function HomeScreen() {
       : 'Turn on location for DriveSense in your phone settings, then try again.'}
   </Text>
 ) : null}
+            {backgroundDenied ? (
+              <View style={styles.backgroundNotice}>
+                <Text style={styles.backgroundNoticeText}>
+                  Background recording is off. Keep DriveSense open during your trip. To keep
+                  recording when you lock your phone or switch apps, set Location to “Always” for
+                  DriveSense in Settings.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Settings"
+                  onPress={() => {
+                    Linking.openSettings().catch(() => {});
+                  }}
+                  style={({ pressed }) => pressed && styles.pressed}>
+                  <Text style={styles.backgroundNoticeAction}>Open Settings</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {lastReading ? (
               <Text style={styles.captureInfo}>
@@ -533,5 +552,23 @@ captureInfo: {
 
   pressed: {
     opacity: 0.7,
+  },
+    backgroundNotice: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#FEF0C7',
+    gap: 6,
+  },
+  backgroundNoticeText: {
+    color: '#B54708',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  backgroundNoticeAction: {
+    color: '#B54708',
+    fontSize: 14,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

@@ -33,10 +33,13 @@
           "imageWidth": 76
         }
       ],
-      [
+      [      
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow DriveSense to access your location while using the app."
+          "locationWhenInUsePermission": "Allow DriveSense to access your location while using the app.",
+          "locationAlwaysAndWhenInUsePermission": "Allow DriveSense to use your location in the background so a trip keeps recording when you lock your phone or switch apps.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       "expo-sqlite",
