@@ -19,25 +19,30 @@ export function useLocationPermission() {
   const [backgroundGranted, setBackgroundGranted] = useState(false);
   const [backgroundCanAskAgain, setBackgroundCanAskAgain] = useState(true);
 
-  // Check what the driver already decided (no pop-up). Runs when the screen
+    // Check what the driver already decided (no pop-up). Runs when the screen
   // loads and again when the app comes back to the front, e.g. after Settings.
-  const refresh = useCallback(async () => {
-    const foreground = await Location.getForegroundPermissionsAsync();
-    setStatus(foreground.status);
-    setCanAskAgain(foreground.canAskAgain);
-    const background = await readBackgroundPermission();
-    setBackgroundGranted(background?.granted ?? false);
-    setBackgroundCanAskAgain(background?.canAskAgain ?? false);
-  }, []);
-
   useEffect(() => {
-    refresh().catch(() => {});
+    let active = true;
+    const check = () => {
+      Promise.all([Location.getForegroundPermissionsAsync(), readBackgroundPermission()])
+        .then(([foreground, background]) => {
+          if (!active) return;
+          setStatus(foreground.status);
+          setCanAskAgain(foreground.canAskAgain);
+          setBackgroundGranted(background?.granted ?? false);
+          setBackgroundCanAskAgain(background?.canAskAgain ?? false);
+        })
+        .catch(() => {});
+    };
+    check();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh().catch(() => {});
+      if (state === 'active') check();
     });
-    return () => subscription.remove();
-  }, [refresh]);
-
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
   // Call this when the driver taps Start Trip: shows the phone's pop-up
   const requestPermission = useCallback(async () => {
     const result = await Location.requestForegroundPermissionsAsync();
