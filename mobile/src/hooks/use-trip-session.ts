@@ -32,8 +32,15 @@ export function useTripSession() {
     backgroundCanAskAgain,
     requestBackgroundPermission,
   } = useLocationPermission();
-  const { readings, startedAt, endedAt, isRecording, startCapture, stopCapture } =
-    useGpsCapture();
+    const {
+    readings,
+    startedAt,
+    endedAt,
+    isRecording,
+    inBackgroundMode,
+    startCapture,
+    stopCapture,
+  } = useGpsCapture();
   const motion = useMotionCapture();
   const [permissionDenied, setPermissionDenied] = useState(false);
     const [backgroundAsked, setBackgroundAsked] = useState(false);
@@ -204,12 +211,14 @@ export function useTripSession() {
             // The first time a trip starts in this app session, ask for "Always"
       // location so the trip can keep recording in the background (AB#66).
       // The trip starts either way; Home explains what to do if it's not allowed.
+            let backgroundAllowed = backgroundGranted;
       if (!backgroundAsked && !backgroundGranted) {
-        if (backgroundCanAskAgain) await requestBackgroundPermission();
+        if (backgroundCanAskAgain) backgroundAllowed = await requestBackgroundPermission();
         if (!mountedRef.current) return 'ignored' as const;
       }
       setBackgroundAsked(true);
-      await startCapture();
+      // With "Always" location the trip keeps recording in the background (AB#67)
+      await startCapture({ background: backgroundAllowed });
       if (!mountedRef.current) { stopCapture(); return 'ignored' as const; }
       // Only after GPS is running. If there's no sensor, the trip continues with GPS only.
       await motion.startCapture();
@@ -231,6 +240,8 @@ export function useTripSession() {
         // True once a trip has started without "Always" location: the trip only
     // records while the app is open (AB#66)
     backgroundDenied: backgroundAsked && !backgroundGranted,
+        // True while the current trip also records in the background (AB#67)
+    recordingInBackground: inBackgroundMode,
     readings,
     lastReading,
     stats,

@@ -41,6 +41,7 @@ export default function HomeScreen() {
     motionReadingCount,
         lastMotionReading,
             backgroundDenied,
+                recordingInBackground,
   } = useTripSession();
 
   // Earlier trips still stored on the phone, waiting to upload
@@ -146,6 +147,13 @@ export default function HomeScreen() {
                 GPS readings: {readings.length}
                 {'\n'}
                 Last: {lastReading.latitude.toFixed(5)}, {lastReading.longitude.toFixed(5)}
+              </Text>
+            ) : null}
+                        {isRecording ? (
+              <Text style={styles.captureInfo}>
+                {recordingInBackground
+                  ? 'Background recording: on'
+                  : 'Background recording: off (keep the app open)'}
               </Text>
             ) : null}
                         {motionUnavailable ? (
