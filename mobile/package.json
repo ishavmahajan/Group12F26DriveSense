@@ -48,7 +48,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:auth": "node --test tests/auth.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:trips": "node --test tests/save-recorded-trip.test.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "private": true
 }
