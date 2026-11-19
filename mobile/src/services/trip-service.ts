@@ -1,4 +1,5 @@
 import { authenticatedFetch } from './api-client';
+import { failureKindForStatus, uploadFailure } from './upload-errors';
 import { API_BASE_URL } from '@/config/api';
 import type { GpsReading } from '@/hooks/use-gps-capture';
 import type { MotionReading } from '@/hooks/use-motion-capture';
@@ -93,9 +94,11 @@ export async function submitTrip(trip: TripPayload, clientTripId: string, accoun
       // The backend explains what went wrong in { error }
       const body: unknown = await response.json().catch(() => null);
       const reason = (body as { error?: unknown } | null)?.error;
-      throw new Error(
+      throw uploadFailure(
         `Saving the trip failed with status ${response.status}` +
           (typeof reason === 'string' ? `: ${reason}` : ''),
+        failureKindForStatus(response.status),
+        response.status,
       );
     }
 
@@ -107,7 +110,10 @@ export async function submitTrip(trip: TripPayload, clientTripId: string, accoun
     return tripId;
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(`Saving the trip timed out after ${UPLOAD_TIMEOUT_MS / 1000} seconds`);
+      throw uploadFailure(
+        `Saving the trip timed out after ${UPLOAD_TIMEOUT_MS / 1000} seconds`,
+        'temporary',
+      );
     }
     throw error;
   } finally {

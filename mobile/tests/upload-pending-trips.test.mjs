@@ -16,6 +16,7 @@ function loadTs(path, require = () => { throw new Error('Unexpected import'); })
   return exports;
 }
 const { createPendingTripsUploader } = loadTs('../src/services/upload-pending-trips.ts');
+const { classifyUploadError, uploadFailure } = loadTs('../src/services/upload-errors.ts');
 
 const trip = (start) => ({
   start_time: start, end_time: start.replace(':00Z', ':30Z'),
@@ -39,6 +40,7 @@ function fixture(t) {
 
   let readsUntilFailure = Infinity; // fail list reads after this many succeed
   let uploadDown = false;
+  let nextUploadError = null; // a specific error for the next upload attempt
   const uploads = [];
   const activity = { started: 0, ended: 0 };
   const deps = {
@@ -50,11 +52,13 @@ function fixture(t) {
     getTrip: storage.getLocalTrip,
     upload: async (_payload, clientTripId, accountId) => {
       uploads.push({ clientTripId, accountId });
+      if (nextUploadError) { const error = nextUploadError; nextUploadError = null; throw error; }
       if (uploadDown) throw new Error('Network unavailable');
       return `server-${clientTripId}`;
     },
     markSynced: storage.markLocalTripSynced,
     beginActivity: () => { activity.started += 1; return () => { activity.ended += 1; }; },
+    classify: classifyUploadError,
     warn: () => {},
   };
   return {
@@ -62,6 +66,7 @@ function fixture(t) {
     failReadsAfter: (count) => { readsUntilFailure = count; },
     recoverReads: () => { readsUntilFailure = Infinity; },
     setUploadDown: (value) => { uploadDown = value; },
+    failNextUpload: (error) => { nextUploadError = error; },
   };
 }
 
@@ -163,4 +168,61 @@ test('a second run while one is going does nothing', async (t) => {
   assert.equal((await first).kind, 'all-uploaded');
   assert.equal(f.uploads.length, 1);
   assert.deepEqual(f.activity, { started: 1, ended: 1 });
+});
+
+test('a sign-in failure stops the run and keeps every trip on the phone', async (t) => {
+  const f = fixture(t);
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T09:00:00Z'));
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T10:00:00Z'));
+  const upload = createPendingTripsUploader(f.deps);
+  f.failNextUpload(uploadFailure('Your session was rejected. Please sign in again.', 'sign-in-required'));
+
+  const outcome = await upload('account-a', null);
+
+  assert.equal(outcome.kind, 'sign-in-required');
+  assert.equal(f.uploads.length, 1); // stopped instead of trying the second trip
+  assert.equal((await f.storage.listLocalTrips('account-a', 'pending')).length, 2);
+});
+
+test('a trip from another account stops the run without uploading anything', async (t) => {
+  const f = fixture(t);
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T09:00:00Z'));
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T10:00:00Z'));
+  const upload = createPendingTripsUploader(f.deps);
+  f.failNextUpload(uploadFailure('This trip belongs to another account.', 'other-account'));
+
+  const outcome = await upload('account-a', null);
+
+  assert.equal(outcome.kind, 'account-changed');
+  assert.equal(f.uploads.length, 1);
+  assert.equal((await f.storage.listLocalTrips('account-a', 'pending')).length, 2);
+});
+
+test('temporary failures are worth retrying, refused trips are not', async (t) => {
+  const f = fixture(t);
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T10:00:00Z'));
+  const upload = createPendingTripsUploader(f.deps);
+
+  f.failNextUpload(uploadFailure('Saving the trip failed with status 503', 'temporary', 503));
+  const temporary = await upload('account-a', null);
+  assert.equal(temporary.kind, 'some-failed');
+  assert.equal(temporary.retryable, true);
+
+  f.failNextUpload(uploadFailure('Saving the trip failed with status 400', 'rejected', 400));
+  const refused = await upload('account-a', null);
+  assert.equal(refused.kind, 'some-failed');
+  assert.equal(refused.retryable, false);
+  assert.equal((await f.storage.listLocalTrips('account-a', 'pending')).length, 1);
+});
+
+test('an offline-style error without a known cause counts as temporary', async (t) => {
+  const f = fixture(t);
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T10:00:00Z'));
+  const upload = createPendingTripsUploader(f.deps);
+  f.failNextUpload(new TypeError('Network request failed'));
+
+  const outcome = await upload('account-a', null);
+
+  assert.equal(outcome.kind, 'some-failed');
+  assert.equal(outcome.retryable, true);
 });

@@ -8,7 +8,11 @@ type PendingTripsBannerProps = {
   pendingCount: number;
   uploading: boolean;
   lastResult: PendingUploadResult;
+  // An automatic retry is scheduled after a temporary failure
+  retryScheduled: boolean;
   onUpload: () => void;
+  // Sign out on this phone so the driver can sign in again (trips stay saved)
+  onSignIn: () => void;
 };
 
 const WARNING_COLOR = '#B54708';
@@ -25,7 +29,9 @@ export function PendingTripsBanner({
   pendingCount,
   uploading,
   lastResult,
+  retryScheduled,
   onUpload,
+  onSignIn,
 }: PendingTripsBannerProps) {
   if (uploading) {
     return (
@@ -34,6 +40,32 @@ export function PendingTripsBanner({
         <Text style={styles.text}>
           {pendingCount > 0 ? `Uploading ${tripsLabel(pendingCount)}…` : 'Checking saved trips…'}
         </Text>
+      </View>
+    );
+  }
+
+  // The session expired or was rejected. Uploads stopped; the trips stay on
+  // the phone for this account and upload after signing in again.
+  if (lastResult === 'sign-in-required' && pendingCount > 0) {
+    return (
+      <View style={styles.banner} accessibilityRole="alert">
+        <SymbolView
+          name={{ ios: 'person.crop.circle.badge.exclamationmark', android: 'account_circle', web: 'account_circle' }}
+          tintColor={WARNING_COLOR}
+          size={16}
+        />
+        <Text style={styles.text}>
+          Your sign-in has expired. Sign in again to upload {tripsLabel(pendingCount)} saved on this
+          phone.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign in again to upload saved trips"
+          hitSlop={8}
+          onPress={onSignIn}
+          style={({ pressed }) => pressed && styles.pressed}>
+          <Text style={styles.action}>Sign in again</Text>
+        </Pressable>
       </View>
     );
   }
@@ -76,7 +108,9 @@ export function PendingTripsBanner({
   }
 
   const message =
-    lastResult === 'some-failed'
+    lastResult === 'some-failed' && retryScheduled
+      ? `${tripsLabel(pendingCount)} still waiting to upload. Trying again automatically.`
+      : lastResult === 'some-failed'
       ? `${tripsLabel(pendingCount)} still waiting to upload. Check your connection and try again.`
       : `${tripsLabel(pendingCount)} saved on this phone ${pendingCount === 1 ? 'is' : 'are'} waiting to upload.`;
 
