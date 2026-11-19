@@ -12,6 +12,8 @@ const app = createApp({
   authenticate: requireAuth,
 });
 
-app.listen(3000, "127.0.0.1", () => {
-  console.log("Backend running at http://127.0.0.1:3000");
+const host = process.env.HOST ?? "127.0.0.1";
+
+app.listen(3000, host, () => {
+  console.log(`Backend running at http://${host}:3000`);
 });
