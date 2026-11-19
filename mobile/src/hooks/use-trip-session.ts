@@ -25,11 +25,18 @@ type SaveResult =
   | { tripKey: string; status: 'failed' };
 
 export function useTripSession() {
-  const { requestPermission, canAskAgain } = useLocationPermission();
+    const {
+    requestPermission,
+    canAskAgain,
+    backgroundGranted,
+    backgroundCanAskAgain,
+    requestBackgroundPermission,
+  } = useLocationPermission();
   const { readings, startedAt, endedAt, isRecording, startCapture, stopCapture } =
     useGpsCapture();
   const motion = useMotionCapture();
   const [permissionDenied, setPermissionDenied] = useState(false);
+    const [backgroundAsked, setBackgroundAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlightRef = useRef(false);
@@ -173,6 +180,14 @@ export function useTripSession() {
       }
 
       setPermissionDenied(false);
+            // The first time a trip starts in this app session, ask for "Always"
+      // location so the trip can keep recording in the background (AB#66).
+      // The trip starts either way; Home explains what to do if it's not allowed.
+      if (!backgroundAsked && !backgroundGranted) {
+        if (backgroundCanAskAgain) await requestBackgroundPermission();
+        if (!mountedRef.current) return 'ignored' as const;
+      }
+      setBackgroundAsked(true);
       await startCapture();
       if (!mountedRef.current) { stopCapture(); return 'ignored' as const; }
       // Only after GPS is running. If there's no sensor, the trip continues with GPS only.
@@ -192,6 +207,9 @@ export function useTripSession() {
     busy,
     permissionDenied,
     canAskAgain,
+        // True once a trip has started without "Always" location: the trip only
+    // records while the app is open (AB#66)
+    backgroundDenied: backgroundAsked && !backgroundGranted,
     readings,
     lastReading,
     stats,

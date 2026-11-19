@@ -25,6 +25,23 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Development build (background location, AB#66)
+
+Background location (recording while the screen is locked or you're in another app) does **not** work in Expo Go. Testing it needs a development build installed on a physical phone.
+
+**iPhone (free Apple ID):** needs a Mac with Xcode and a USB cable.
+1. `npm install`
+2. `npx expo run:ios --device` and pick your iPhone. Sign in with your Apple ID in Xcode if asked, and set a bundle identifier when prompted.
+3. On the iPhone, trust the developer in Settings → General → VPN & Device Management.
+4. Free Apple ID builds stop opening after 7 days. Run step 2 again to reinstall.
+
+**Android (free):** builds in the cloud with EAS from any computer.
+1. `npx eas-cli@latest build --profile development --platform android`
+2. Open the link it prints on the phone and install the app.
+
+**Permissions:** when a trip starts, the app asks for location "While Using", then "Always". Without "Always", trips only record while the app is open, and Home shows how to turn it on in Settings.
+
+**Tested on:** _fill in device, OS version and date after testing (AB#69)._
 ## Get a fresh project
 
 When you're ready, run:
