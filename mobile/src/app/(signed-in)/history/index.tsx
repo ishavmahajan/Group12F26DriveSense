@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,37 +9,9 @@ import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrips } from '@/hooks/use-completed-trips';
 import { useLocalPendingTrips } from '@/hooks/use-local-pending-trips';
 import { useRecordingAccountId } from '@/hooks/use-recording-account';
-import type { LocalTripSummary } from '@/types/local-trip';
-import type { CompletedTrip } from '@/types/trip';
-
-// A row in History: an uploaded trip from the backend, or a trip still stored
-// on the phone waiting to upload
-type HistoryItem =
-  | { kind: 'uploaded'; key: string; startMs: number; trip: CompletedTrip }
-  | { kind: 'pending'; key: string; startMs: number; trip: LocalTripSummary };
-
-// Uploaded and pending trips together, newest first. A pending trip the
-// backend already has (its reply was lost) is shown only once, as uploaded.
-function combineTrips(uploaded: CompletedTrip[], pending: LocalTripSummary[]): HistoryItem[] {
-  const uploadedStarts = new Set(uploaded.map((trip) => Date.parse(trip.start_time)));
-  const items: HistoryItem[] = [
-    ...uploaded.map((trip) => ({
-      kind: 'uploaded' as const,
-      key: trip.trip_id,
-      startMs: Date.parse(trip.start_time),
-      trip,
-    })),
-    ...pending
-      .filter((trip) => !uploadedStarts.has(Date.parse(trip.startTime)))
-      .map((trip) => ({
-        kind: 'pending' as const,
-        key: `local-${trip.clientTripId}`,
-        startMs: Date.parse(trip.startTime),
-        trip,
-      })),
-  ];
-  return items.sort((a, b) => b.startMs - a.startMs);
-}
+import { combineHistoryItems, findConfirmedPendingTrips } from '@/services/reconcile-trips';
+import { notifyTripsSynced, onTripsSynced } from '@/services/trip-sync-events';
+import { markLocalTripSynced } from '@/storage/local-trips';
 
 function countLine(uploadedCount: number, pendingCount: number): string {
   const uploaded = `${uploadedCount} completed ${uploadedCount === 1 ? 'trip' : 'trips'}`;
@@ -59,8 +31,49 @@ export default function HistoryScreen() {
       focusedBeforeRef.current = true;
     }, [refreshQuietly]),
   );
-  const { pendingTrips, reload: reloadPending } = useLocalPendingTrips(useRecordingAccountId());
-  const items = combineTrips(trips, pendingTrips);
+  const accountId = useRecordingAccountId();
+  const { pendingTrips, reload: reloadPending } = useLocalPendingTrips(accountId);
+  const items = combineHistoryItems(trips, pendingTrips);
+
+  // Pending trips the backend already has (their save worked but the reply was
+  // lost) are marked synced on the phone, matched by client trip ID. They then
+  // stop counting as pending, without being uploaded again.
+  // Each trip is matched at most once per session, so a failed update can't
+  // keep re-triggering refreshes.
+  const reconciledRef = useRef(new Set<string>());
+  useEffect(() => {
+    const confirmed = findConfirmedPendingTrips(trips, pendingTrips).filter(
+      (match) => !reconciledRef.current.has(match.clientTripId),
+    );
+    if (confirmed.length === 0) return;
+    confirmed.forEach((match) => reconciledRef.current.add(match.clientTripId));
+    let active = true;
+    Promise.all(
+      confirmed.map((match) =>
+        markLocalTripSynced(accountId, match.clientTripId, match.serverTripId),
+      ),
+    )
+      .then(() => {
+        if (!active) return;
+        reloadPending();
+        notifyTripsSynced(); // Home's pending banner updates too
+      })
+      .catch((error) => console.warn('Could not mark confirmed trips as synced:', error));
+    return () => {
+      active = false;
+    };
+  }, [trips, pendingTrips, accountId, reloadPending]);
+
+  // A sync that finishes elsewhere (e.g. Home uploading after a reconnect)
+  // refreshes this list too, even while History is on screen
+  useEffect(
+    () =>
+      onTripsSynced(() => {
+        reloadPending();
+        refreshQuietly();
+      }),
+    [reloadPending, refreshQuietly],
+  );
   const pendingCount = items.filter((item) => item.kind === 'pending').length;
   const hasTrips = items.length > 0;
   // A first load or "Try again" shows the full loading state instead of the

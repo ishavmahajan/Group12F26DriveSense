@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createReconnectDetector, isOnline } from '@/services/reconnect-detector';
 import { createRetryPolicy } from '@/services/retry-policy';
 import { submitTrip } from '@/services/trip-service';
+import { notifyTripsSynced, onTripsSynced } from '@/services/trip-sync-events';
 import { createPendingTripsUploader } from '@/services/upload-pending-trips';
 import { classifyUploadError } from '@/services/upload-errors';
 import { getLocalTrip, listLocalTrips, markLocalTripSynced } from '@/storage/local-trips';
@@ -82,6 +83,17 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
     };
   }, [read, refreshKey]);
 
+  // History may mark trips synced (matched by trip ID); reload the list then
+  useEffect(
+    () =>
+      onTripsSynced(() => {
+        read().then((result) => {
+          if (result.ok) setPendingTrips(result.trips);
+        });
+      }),
+    [read],
+  );
+
   const visibleTrips = pendingTrips.filter((trip) => trip.startTime !== excludeStartTime);
 
   // Automatic retries for temporary failures (see retry-policy.ts)
@@ -115,6 +127,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
         }
         setPendingTrips(outcome.remaining);
         if (outcome.kind === 'account-changed') return; // another account is signed in now
+        notifyTripsSynced(); // History refreshes its list
 
         setLastResult(outcome.kind);
         if (outcome.kind !== 'some-failed' || !outcome.retryable) {
