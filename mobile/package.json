@@ -49,6 +49,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:auth": "node --test tests/auth.test.mjs",
+        "test:location": "node --test tests/trip-location.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "private": true

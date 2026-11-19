@@ -1,11 +1,7 @@
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  setTripLocationListener,
-  startTripLocationUpdates,
-  stopTripLocationUpdates,
-} from '@/services/trip-location-task';
+import { startTripLocationUpdates, stopTripLocationUpdates } from '@/services/trip-location-task';
 
 // One reading. The field names match the backend (POST /trips) and the
 // location_readings table, so the save step can send these as they are.
@@ -40,8 +36,9 @@ export function useGpsCapture() {
 
   // Holds the running foreground location "watcher" so we can switch it off later
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
-  // True while background location updates are running for this trip
-  const backgroundActiveRef = useRef(false);
+  // This recorder's ownership token for the background task, while it's
+  // starting or running. Only this token can stop it (see trip-location-controller.ts).
+  const backgroundTokenRef = useRef<number | null>(null);
   const generationRef = useRef(0);
   const startMsRef = useRef(0); // when the trip started (ms)
   const lastReadingMsRef = useRef(0); // time of the newest reading (ms)
@@ -73,20 +70,22 @@ export function useGpsCapture() {
     [],
   );
 
-  // Switches off whichever kind of capture is running
+  // Switches off whichever kind of capture this recorder started, including a
+  // background start that is still pending
   const stopListening = useCallback(() => {
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
-    if (backgroundActiveRef.current) {
-      backgroundActiveRef.current = false;
-      void stopTripLocationUpdates();
+    const token = backgroundTokenRef.current;
+    if (token !== null) {
+      backgroundTokenRef.current = null;
+      void stopTripLocationUpdates(token);
     }
   }, []);
 
   // Stop listening and record when the trip ended
   const stopCapture = useCallback(() => {
     generationRef.current += 1;
-    if (!subscriptionRef.current && !backgroundActiveRef.current) return; // nothing is running
+    if (!subscriptionRef.current && backgroundTokenRef.current === null) return; // nothing is running
     stopListening();
     setIsRecording(false);
     setInBackgroundMode(false);
@@ -116,23 +115,29 @@ export function useGpsCapture() {
 
       let usingBackground = false;
       if (background) {
+        const { token, started } = startTripLocationUpdates((locations) =>
+          addLocations(locations, generation),
+        );
+        // Kept straight away, so closing the screen while starting releases it
+        backgroundTokenRef.current = token;
         try {
-          setTripLocationListener((locations) => addLocations(locations, generation));
-          await startTripLocationUpdates();
+          await started;
           usingBackground = true;
         } catch (error) {
-          console.warn('Background location unavailable, recording while the app is open:', error);
-          setTripLocationListener(null);
+          if (backgroundTokenRef.current === token) {
+            backgroundTokenRef.current = null;
+            void stopTripLocationUpdates(token);
+          }
+          if (generation === generationRef.current) {
+            console.warn('Background location unavailable, recording while the app is open:', error);
+          }
         }
       }
-      if (generation !== generationRef.current) {
-        if (usingBackground) void stopTripLocationUpdates();
-        throw new Error('Trip start cancelled.');
-      }
+      // Stopped, or the screen closed, while starting. stopListening has
+      // already released this recorder's background task.
+      if (generation !== generationRef.current) throw new Error('Trip start cancelled.');
 
-      if (usingBackground) {
-        backgroundActiveRef.current = true;
-      } else {
+      if (!usingBackground) {
         try {
           const subscription = await Location.watchPositionAsync(
             {
