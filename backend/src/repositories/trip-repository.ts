@@ -12,7 +12,9 @@ export type TripRepository = {
   save(driverId: string, trip: SaveTripInput): Promise<DatabaseResult<string>>;
 };
 
-const COMPLETED_TRIP_COLUMNS = "trip_id, start_time, end_time, scoring_status";
+// client_trip_id lets the app match its locally saved trips to saved ones
+const COMPLETED_TRIP_COLUMNS =
+  "trip_id, client_trip_id, start_time, end_time, scoring_status";
 
 export function createTripRepository(client: SupabaseClient): TripRepository {
   return {
