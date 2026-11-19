@@ -1,6 +1,8 @@
 import { beginAccountActivity } from '@/auth/account-activity';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { useCallback, useEffect, useState } from 'react';
 
+import { createReconnectDetector } from '@/services/reconnect-detector';
 import { submitTrip } from '@/services/trip-service';
 import { createPendingTripsUploader } from '@/services/upload-pending-trips';
 import { getLocalTrip, listLocalTrips, markLocalTripSynced } from '@/storage/local-trips';
@@ -87,6 +89,34 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
       setUploading(false);
     }
   }, [accountId, excludeStartTime]);
+
+  // When the connection comes back, upload this account's pending trips
+  // automatically. It first checks quietly whether there's anything to send,
+  // so a reconnect with nothing pending doesn't change the banner. The shared
+  // uploader allows only one run at a time, so a reconnect during "Upload now"
+  // (or several reconnects in a row) can't start overlapping runs.
+  const syncAfterReconnect = useCallback(async () => {
+    const result = await read();
+    if (!result.ok) {
+      setLastResult('read-failed');
+      return;
+    }
+    if (result.trips.some((trip) => trip.startTime !== excludeStartTime)) {
+      await uploadPending();
+    }
+  }, [read, excludeStartTime, uploadPending]);
+
+  useEffect(() => {
+    const detect = createReconnectDetector(() => {
+      syncAfterReconnect();
+    });
+    // The current state is the starting point; later changes come from the listener
+    getNetworkStateAsync().then(detect, (error) =>
+      console.warn('Could not read the network state:', error),
+    );
+    const subscription = addNetworkStateListener(detect);
+    return () => subscription.remove();
+  }, [syncAfterReconnect]);
 
   return { pendingCount: visibleTrips.length, uploading, lastResult, uploadPending };
 }
