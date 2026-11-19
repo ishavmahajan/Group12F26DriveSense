@@ -19,7 +19,8 @@ function tripsLabel(count: number) {
 }
 
 // Shown on Home when earlier trips are still stored on the phone waiting to
-// upload, with a button to try uploading them again.
+// upload, with a button to try uploading them again. Also shows when the
+// phone's saved trips can't be read, with a button to try again.
 export function PendingTripsBanner({
   pendingCount,
   uploading,
@@ -30,7 +31,32 @@ export function PendingTripsBanner({
     return (
       <View style={styles.banner} accessibilityLiveRegion="polite">
         <ActivityIndicator size="small" color={WARNING_COLOR} />
-        <Text style={styles.text}>Uploading {tripsLabel(pendingCount)}…</Text>
+        <Text style={styles.text}>
+          {pendingCount > 0 ? `Uploading ${tripsLabel(pendingCount)}…` : 'Checking saved trips…'}
+        </Text>
+      </View>
+    );
+  }
+
+  // The phone's saved trips couldn't be read, so it's unknown what's waiting.
+  // Never fall through to "all uploaded" here.
+  if (lastResult === 'read-failed') {
+    return (
+      <View style={styles.banner} accessibilityRole="alert">
+        <SymbolView
+          name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
+          tintColor={WARNING_COLOR}
+          size={16}
+        />
+        <Text style={styles.text}>Couldn&apos;t read the trips saved on this phone.</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Try reading and uploading saved trips again"
+          hitSlop={8}
+          onPress={onUpload}
+          style={({ pressed }) => pressed && styles.pressed}>
+          <Text style={styles.action}>Try again</Text>
+        </Pressable>
       </View>
     );
   }
