@@ -1,16 +1,20 @@
 import express, { type RequestHandler } from "express";
 import { previewCors } from "./middleware/preview-cors";
 import type { TripRepository } from "./repositories/trip-repository";
+import { createScoringRouter } from "./routes/scoring";
 import { createTripRouter } from "./routes/trips";
+import type { ScoringService } from "./scoring/scoring-service";
 
 type AppOptions = {
   tripApiEnabled: boolean;
   tripRepository: TripRepository;
   authenticate: RequestHandler;
+  scoringService?: ScoringService;
 };
 
 export function createApp(options: AppOptions) {
   const app = express();
+
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/health", (_req, res) => {
@@ -19,7 +23,16 @@ export function createApp(options: AppOptions) {
 
   if (options.tripApiEnabled) {
     app.use(previewCors);
-    app.use("/trips", createTripRouter(options.tripRepository, options.authenticate));
+
+    app.use(
+      "/trips",
+      createScoringRouter(options.scoringService, options.authenticate),
+    );
+
+    app.use(
+      "/trips",
+      createTripRouter(options.tripRepository, options.authenticate),
+    );
   }
 
   return app;
