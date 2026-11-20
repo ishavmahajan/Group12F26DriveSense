@@ -1,5 +1,7 @@
 export type CompletedTrip = {
   trip_id: string;
+  // The app's own ID for the trip (null for trips saved without one)
+  client_trip_id: string | null;
   start_time: string;
   end_time: string;
   scoring_status: string;

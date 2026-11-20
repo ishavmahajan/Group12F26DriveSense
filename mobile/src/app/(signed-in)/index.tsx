@@ -2,6 +2,8 @@ import { SymbolView } from 'expo-symbols';
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { isAccountBusy } from '@/auth/account-activity';
+import { supabase } from '@/auth/supabase';
 import { PendingTripsBanner } from '@/components/pending-trips-banner';
 import { TripSaveStatus } from '@/components/trip-save-status';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
@@ -43,6 +45,15 @@ export default function HomeScreen() {
             backgroundDenied,
                 recordingInBackground,
   } = useTripSession();
+
+  // When the sign-in expired, sign out on this phone only (like Settings) so
+  // the sign-in screen opens. Pending trips stay saved for this account.
+  async function signInAgain() {
+    if (isAccountBusy() || !supabase) return;
+    await supabase.auth.signOut({ scope: 'local' }).catch((error) =>
+      console.warn('Could not sign out to sign in again:', error),
+    );
+  }
 
   // Earlier trips still stored on the phone, waiting to upload
   const pending = usePendingTrips(useRecordingAccountId(), {
@@ -218,7 +229,9 @@ export default function HomeScreen() {
               pendingCount={pending.pendingCount}
               uploading={pending.uploading}
               lastResult={pending.lastResult}
+              retryScheduled={pending.retryScheduled}
               onUpload={pending.uploadPending}
+              onSignIn={signInAgain}
             />
           </View>
 
@@ -580,3 +593,4 @@ captureInfo: {
     textDecorationLine: 'underline',
   },
 });
+

@@ -86,7 +86,11 @@ function toSummary(row: LocalTripRow): LocalTripSummary {
 
 // Saves a finished trip for an account as 'pending'. Saving the same recording
 // again (same account and start time) returns the trip that's already stored.
-export async function saveLocalTrip(accountId: string, payload: TripPayload): Promise<LocalTrip> {
+export async function saveLocalTrip(
+  accountId: string,
+  payload: TripPayload,
+  clientTripId: string = randomUUID(),
+): Promise<LocalTrip> {
   const db = await getDatabase();
   const now = new Date().toISOString();
 
@@ -95,7 +99,7 @@ export async function saveLocalTrip(accountId: string, payload: TripPayload): Pr
       (client_trip_id, account_id, status, start_time, end_time,
        gps_reading_count, server_trip_id, created_at, updated_at, payload)
      VALUES (?, ?, 'pending', ?, ?, ?, NULL, ?, ?, ?)`,
-    randomUUID(),
+    clientTripId,
     accountId,
     payload.start_time,
     payload.end_time,

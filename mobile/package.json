@@ -14,6 +14,7 @@
     "expo-image": "~58.0.18",
     "expo-linking": "~58.0.15",
     "expo-location": "~58.0.20",
+    "expo-network": "~58.0.5",
     "expo-router": "~58.0.29",
     "expo-secure-store": "~58.0.3",
     "expo-sensors": "~58.0.5",
@@ -49,8 +50,11 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:auth": "node --test tests/auth.test.mjs",
-        "test:location": "node --test tests/trip-location.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:trips": "node --test tests/save-recorded-trip.test.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:location": "node --test tests/trip-location.test.mjs"
   },
   "private": true
 }
+

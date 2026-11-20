@@ -8,7 +8,7 @@ import { useLocationPermission } from '@/hooks/use-location-permission';
 import { useMotionCapture } from '@/hooks/use-motion-capture'; // AB#44
 import { buildTripPayload, submitTrip, type TripPayload } from '@/services/trip-service';
 import { listLocalTrips, markLocalTripSynced, saveLocalTrip } from '@/storage/local-trips';
-// Placeholder account until sign-in exists (see use-recording-account.ts)
+import { createRecordedTripSaver } from '@/services/save-recorded-trip';
 import { useRecordingAccountId } from '@/hooks/use-recording-account';
 import {
   distanceKm,
@@ -93,9 +93,13 @@ export function useTripSession() {
   }, []);
   // Which account each stopped trip was first saved under, so Retry keeps it there
   const recordedByRef = useRef(new Map<string, string>());
-  // Backup trip IDs for trips that couldn't be stored on the phone, so Retry
-  // in this session still sends the same ID
-  const fallbackTripIdsRef = useRef(new Map<string, string>());
+  const persistAndUpload = useMemo(() => createRecordedTripSaver({
+    newId: randomUUID,
+    saveLocal: saveLocalTrip,
+    upload: submitTrip,
+    markSynced: markLocalTripSynced,
+    warn: (message, error) => console.warn(message, error),
+  }), []);
 
   // Development only: show in the Metro logs what's stored on the phone, so
   // keeping trips across app restarts can be checked before History shows them
@@ -108,32 +112,7 @@ export function useTripSession() {
     savingRef.current = true;
     const endActivity = beginAccountActivity();
     try {
-           
-      // Keep the trip on the phone first, so it isn't lost if the upload fails
-      // or the app closes. Saving it again (Retry) returns the stored trip.
-      let localTripId: string | null = null;
-      try {
-        localTripId = (await saveLocalTrip(recordedBy, trip)).clientTripId;
-        if (__DEV__) await logLocalTrips(recordedBy, 'Trip kept on phone');
-      } catch (error) {
-        // Not being able to store it locally shouldn't stop the upload
-        console.warn('Could not keep trip on the phone:', error);
-      }
-
-      // The same ID goes with every attempt for this trip, so a repeated
-      // upload (Retry after a lost response) can't create a duplicate
-      let clientTripId = localTripId ?? fallbackTripIdsRef.current.get(tripKey);
-      if (!clientTripId) {
-        clientTripId = randomUUID();
-        fallbackTripIdsRef.current.set(tripKey, clientTripId);
-      }
-
-      const tripId = await submitTrip(trip, clientTripId, recordedBy);
-      if (localTripId) {
-        await markLocalTripSynced(recordedBy, localTripId, tripId).catch((error) =>
-          console.warn('Could not mark the trip as synced on the phone:', error),
-        );
-      }
+      const tripId = await persistAndUpload(recordedBy, trip);
       setSaveResult({ tripKey, status: 'saved', tripId });
     } catch (error) {
       console.warn('Could not save trip:', error);
@@ -142,7 +121,7 @@ export function useTripSession() {
       savingRef.current = false;
       endActivity();
     }
-  }, []);
+  }, [persistAndUpload]);
 
   useEffect(() => {
     if (!completedTrip || sentTripsRef.current.has(completedTrip.start_time)) return;
@@ -272,3 +251,4 @@ async function logLocalTrips(accountId: string, reason: string) {
     console.warn('[local trips] could not read trips on the phone:', error);
   }
 }
+

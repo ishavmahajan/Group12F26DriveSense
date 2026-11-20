@@ -31,3 +31,4 @@ function AuthRoutes() {
     </Stack.Protected>
   </Stack>;
 }
+

@@ -60,6 +60,9 @@ function isCompletedTrip(value: unknown): value is CompletedTrip {
     typeof trip.trip_id === 'string' &&
     typeof trip.start_time === 'string' &&
     typeof trip.end_time === 'string' &&
-    typeof trip.scoring_status === 'string'
+    typeof trip.scoring_status === 'string' &&
+    (trip.client_trip_id === undefined ||
+      trip.client_trip_id === null ||
+      typeof trip.client_trip_id === 'string')
   );
 }
