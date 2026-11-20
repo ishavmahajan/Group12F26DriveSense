@@ -1,112 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ScoringRepository } from "../src/repositories/scoring-repository";
 import { createMockScoringAdapter } from "../src/scoring/mock-scoring-adapter";
+import { ScoringError } from "../src/scoring/scoring-service";
+import type { DrivingScore } from "../src/types/scoring";
 import {
-  createScoringService,
-  ScoringError,
-} from "../src/scoring/scoring-service";
-import type {
-  DrivingScore,
-  ScoringAdapter,
-  ScoringInput,
-} from "../src/types/scoring";
-
-const DRIVER_ID = "00000000-0000-4000-8000-000000000001";
-const OTHER_DRIVER_ID = "00000000-0000-4000-8000-000000000002";
-const TRIP_ID = "00000000-0000-4000-8000-000000000003";
-
-const trip: ScoringInput = {
-  trip_id: TRIP_ID,
-  start_time: "2026-11-19T14:00:00Z",
-  end_time: "2026-11-19T14:01:00Z",
-  readings: [
-    {
-      recorded_at: "2026-11-19T14:00:30Z",
-      latitude: 43.3601,
-      longitude: -80.3127,
-      speed_mps: 5,
-    },
-  ],
-  motion_readings: [
-    {
-      recorded_at: "2026-11-19T14:00:30Z",
-      accel_x: 0.12,
-      accel_y: -0.05,
-      accel_z: 0.98,
-      unit: "g",
-    },
-  ],
-};
-
-function fixture(input: ScoringInput = structuredClone(trip)) {
-  const state: {
-    stored: DrivingScore | null;
-    adapterCalls: number;
-    saves: number;
-  } = {
-    stored: null,
-    adapterCalls: 0,
-    saves: 0,
-  };
-
-  const ownsTrip = (driverId: string, tripId: string) =>
-    driverId === DRIVER_ID && tripId === TRIP_ID;
-
-  const repository: ScoringRepository = {
-    async findInput(driverId, tripId) {
-      return {
-        data: ownsTrip(driverId, tripId) ? input : null,
-        error: null,
-      };
-    },
-
-    async findScore(driverId, tripId) {
-      return {
-        data: ownsTrip(driverId, tripId) ? state.stored : null,
-        error: null,
-      };
-    },
-
-    async saveScore(driverId, score) {
-      assert.equal(driverId, DRIVER_ID);
-      assert.equal(score.trip_id, TRIP_ID);
-
-      state.saves += 1;
-      state.stored ??= { ...score };
-
-      return { data: TRIP_ID, error: null };
-    },
-  };
-
-  const mock = createMockScoringAdapter();
-
-  const adapter: ScoringAdapter = {
-    async score(input) {
-      state.adapterCalls += 1;
-      return mock.score(input);
-    },
-  };
-
-  return {
-    state,
-    repository,
-    adapter,
-    service: createScoringService(repository, adapter),
-  };
-}
+  completedScore,
+  DRIVER_ID,
+  fixture,
+  OTHER_DRIVER_ID,
+  TRIP_ID,
+  trip,
+} from "./helpers/scoring-fixture";
 
 test("a valid owned trip receives a stored, clearly labelled mock score", async () => {
   const f = fixture();
-  const score = await f.service.submit(DRIVER_ID, TRIP_ID);
+  const result = await f.service.submit(DRIVER_ID, TRIP_ID);
+  const score = completedScore(result);
 
   assert.equal(score.trip_id, TRIP_ID);
   assert.equal(score.value, 75);
   assert.equal(score.source, "mock");
   assert.ok(Number.isFinite(Date.parse(score.scored_at)));
-  assert.deepEqual(score, f.state.stored);
+
+  assert.deepEqual(result, {
+    trip_id: TRIP_ID,
+    scoring_status: "completed",
+    score: f.state.stored,
+  });
+
   assert.equal(f.state.adapterCalls, 1);
   assert.equal(f.state.saves, 1);
+  assert.equal(f.state.status, "completed");
+  assert.equal(f.state.attemptId, null);
+  assert.equal(f.state.failureCode, null);
 });
 
 test("another driver cannot score the trip", async () => {
@@ -120,6 +46,7 @@ test("another driver cannot score the trip", async () => {
 
   assert.equal(f.state.adapterCalls, 0);
   assert.equal(f.state.saves, 0);
+  assert.equal(f.state.failureWrites, 0);
 });
 
 test("empty GPS data and unsupported acceleration units are rejected before scoring", async () => {
@@ -140,6 +67,8 @@ test("empty GPS data and unsupported acceleration units are rejected before scor
 
     assert.equal(f.state.adapterCalls, 0);
     assert.equal(f.state.saves, 0);
+    assert.equal(f.state.status, "failed");
+    assert.equal(f.state.failureCode, "invalid_input");
   }
 });
 
@@ -169,10 +98,14 @@ test("invalid scoring responses are never saved", async () => {
     await assert.rejects(
       f.service.submit(DRIVER_ID, TRIP_ID),
       (error: unknown) =>
-        error instanceof ScoringError && error.status === 503,
+        error instanceof ScoringError &&
+        error.status === 503 &&
+        error.failureCode === "invalid_response",
     );
 
     assert.equal(f.state.saves, 0);
+    assert.equal(f.state.status, "failed");
+    assert.equal(f.state.failureCode, "invalid_response");
   }
 });
 
@@ -210,6 +143,7 @@ test("simultaneous submissions share one scoring operation", async () => {
   const results = await Promise.all([first, second]);
 
   assert.deepEqual(results[0], results[1]);
+  assert.equal(f.state.claimCalls, 1);
   assert.equal(f.state.adapterCalls, 1);
   assert.equal(f.state.saves, 1);
 });
@@ -228,19 +162,23 @@ test("a failed scoring attempt does not block a later attempt", async () => {
   );
 
   assert.equal(f.state.saves, 0);
+  assert.equal(f.state.status, "failed");
+  assert.equal(f.state.failureCode, "scoring_failed");
 
   f.adapter.score = createMockScoringAdapter().score;
 
-  const score = await f.service.submit(DRIVER_ID, TRIP_ID);
+  const result = await f.service.submit(DRIVER_ID, TRIP_ID);
 
-  assert.equal(score.value, 75);
+  assert.equal(completedScore(result).value, 75);
   assert.equal(f.state.saves, 1);
+  assert.equal(f.state.status, "completed");
+  assert.equal(f.state.failureCode, null);
 });
 
 test("database failures do not expose internal details", async () => {
   const f = fixture();
 
-  f.repository.saveScore = async () => ({
+  f.attempts.complete = async () => ({
     data: null,
     error: { message: "Private database connection details" },
   });
@@ -250,6 +188,10 @@ test("database failures do not expose internal details", async () => {
     (error: unknown) =>
       error instanceof ScoringError &&
       error.status === 503 &&
+      error.failureCode === "storage_error" &&
       !error.message.includes("Private"),
   );
+
+  assert.equal(f.state.status, "failed");
+  assert.equal(f.state.failureCode, "storage_error");
 });

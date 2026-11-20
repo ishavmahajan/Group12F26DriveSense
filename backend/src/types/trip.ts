@@ -1,3 +1,5 @@
+import type { ScoringFailureCode } from "./scoring";
+
 export type CompletedTrip = {
   trip_id: string;
   // The app's own ID for the trip (null for trips saved without one)
@@ -5,6 +7,7 @@ export type CompletedTrip = {
   start_time: string;
   end_time: string;
   scoring_status: string;
+  scoring_failure_code?: ScoringFailureCode | null;
 };
 
 export type GpsReading = {
