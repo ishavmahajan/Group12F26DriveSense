@@ -1,0 +1,48 @@
+import { Router, type RequestHandler } from "express";
+import {
+  ScoringError,
+  type ScoringService,
+} from "../scoring/scoring-service";
+import { isTripId } from "../validation/trip-validation";
+
+export function createScoringRouter(
+  service: ScoringService | undefined,
+  authenticate: RequestHandler,
+): Router {
+  const router = Router();
+
+  router.post("/:tripId/score", authenticate, async (req, res) => {
+    const driverId: string = res.locals.userId;
+    const { tripId } = req.params;
+
+    if (typeof tripId !== "string" || !isTripId(tripId)) {
+      res.status(400).json({ error: "Trip ID must be a UUID." });
+      return;
+    }
+
+    if (!service) {
+      res.status(503).json({ error: "Scoring is not enabled." });
+      return;
+    }
+
+    try {
+      const score = await service.submit(driverId, tripId);
+
+      res.status(200).json({
+        trip_id: score.trip_id,
+        scoring_status: "completed",
+        score,
+      });
+    } catch (error) {
+      if (error instanceof ScoringError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+
+      console.error("Unexpected error while scoring a trip.");
+      res.status(503).json({ error: "Could not score the trip." });
+    }
+  });
+
+  return router;
+}
