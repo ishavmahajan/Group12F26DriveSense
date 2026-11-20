@@ -16,7 +16,7 @@ export type ScoringService = {
   submit(driverId: string, tripId: string): Promise<DrivingScore>;
 };
 
-function isValidScore(
+export function isValidScore(
   value: unknown,
   tripId: string,
 ): value is DrivingScore {

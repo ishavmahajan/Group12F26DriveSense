@@ -18,3 +18,21 @@ export type DrivingScore = {
 export interface ScoringAdapter {
   score(trip: ScoringInput): Promise<DrivingScore>;
 }
+
+export type ScoringStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed";
+
+export type TripScoreResponse =
+  | {
+      trip_id: string;
+      scoring_status: "completed";
+      score: DrivingScore;
+    }
+  | {
+      trip_id: string;
+      scoring_status: Exclude<ScoringStatus, "completed">;
+      score: null;
+    };

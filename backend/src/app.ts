@@ -3,6 +3,7 @@ import { previewCors } from "./middleware/preview-cors";
 import type { TripRepository } from "./repositories/trip-repository";
 import { createScoringRouter } from "./routes/scoring";
 import { createTripRouter } from "./routes/trips";
+import type { ScoringQueryService } from "./scoring/score-query-service";
 import type { ScoringService } from "./scoring/scoring-service";
 
 type AppOptions = {
@@ -10,6 +11,7 @@ type AppOptions = {
   tripRepository: TripRepository;
   authenticate: RequestHandler;
   scoringService?: ScoringService;
+  scoringQueryService?: ScoringQueryService;
 };
 
 export function createApp(options: AppOptions) {
@@ -26,7 +28,11 @@ export function createApp(options: AppOptions) {
 
     app.use(
       "/trips",
-      createScoringRouter(options.scoringService, options.authenticate),
+      createScoringRouter(
+        options.scoringService,
+        options.authenticate,
+        options.scoringQueryService,
+      ),
     );
 
     app.use(
