@@ -182,10 +182,13 @@ for (const status of ["pending", "processing", "failed"]) {
     const response = await getScore(url);
 
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
+        assert.deepEqual(await response.json(), {
       trip_id: TRIP_ID,
       scoring_status: status,
       score: null,
+      ...(status === "failed"
+        ? { failure_code: "scoring_failed" }
+        : {}),
     });
     assert.equal(f.state.scoreReads, 0);
   });

@@ -13,7 +13,6 @@ export function createScoringQueryService(
 ): ScoringQueryService {
   return {
     async get(driverId, tripId) {
-      // The repository checks that this completed trip belongs to the driver.
       const tripResult = await trips.findCompleted(driverId, tripId);
 
       if (tripResult.error) {
@@ -27,15 +26,20 @@ export function createScoringQueryService(
       const trip = tripResult.data;
       const status = trip.scoring_status;
 
-      if (
-        status === "pending" ||
-        status === "processing" ||
-        status === "failed"
-      ) {
+      if (status === "pending" || status === "processing") {
         return {
           trip_id: trip.trip_id,
           scoring_status: status,
           score: null,
+        };
+      }
+
+      if (status === "failed") {
+        return {
+          trip_id: trip.trip_id,
+          scoring_status: "failed",
+          score: null,
+          failure_code: trip.scoring_failure_code ?? "scoring_failed",
         };
       }
 

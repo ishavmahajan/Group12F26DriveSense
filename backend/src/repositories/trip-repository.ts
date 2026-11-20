@@ -14,7 +14,7 @@ export type TripRepository = {
 
 // client_trip_id lets the app match its locally saved trips to saved ones
 const COMPLETED_TRIP_COLUMNS =
-  "trip_id, client_trip_id, start_time, end_time, scoring_status";
+  "trip_id, client_trip_id, start_time, end_time, scoring_status, scoring_failure_code";
 
 export function createTripRepository(client: SupabaseClient): TripRepository {
   return {

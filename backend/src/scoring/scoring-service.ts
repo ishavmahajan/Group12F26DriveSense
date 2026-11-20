@@ -1,11 +1,20 @@
+import { randomUUID } from "node:crypto";
+import type { ScoringAttemptRepository } from "../repositories/scoring-attempt-repository";
 import type { ScoringRepository } from "../repositories/scoring-repository";
-import type { DrivingScore, ScoringAdapter } from "../types/scoring";
+import type {
+  DrivingScore,
+  ScoringAdapter,
+  ScoringFailureCode,
+  ScoringSubmissionResult,
+} from "../types/scoring";
 import { validateScoringInput } from "../validation/scoring-validation";
+import { ScoringProviderError } from "./scoring-provider-error";
 
 export class ScoringError extends Error {
   constructor(
     public readonly status: 400 | 404 | 503,
     message: string,
+    public readonly failureCode?: ScoringFailureCode,
   ) {
     super(message);
     this.name = "ScoringError";
@@ -13,7 +22,10 @@ export class ScoringError extends Error {
 }
 
 export type ScoringService = {
-  submit(driverId: string, tripId: string): Promise<DrivingScore>;
+  submit(
+    driverId: string,
+    tripId: string,
+  ): Promise<ScoringSubmissionResult>;
 };
 
 export function isValidScore(
@@ -39,86 +51,191 @@ export function isValidScore(
   );
 }
 
+function safeScoringError(error: unknown): ScoringError {
+  if (error instanceof ScoringError) {
+    return error;
+  }
+
+  if (error instanceof ScoringProviderError) {
+    return new ScoringError(
+      503,
+      "Could not score the trip.",
+      error.code,
+    );
+  }
+
+  return new ScoringError(
+    503,
+    "Could not score the trip.",
+    "scoring_failed",
+  );
+}
+
 export function createScoringService(
   repository: ScoringRepository,
   adapter: ScoringAdapter,
+  attempts: ScoringAttemptRepository,
 ): ScoringService {
-  // Share simultaneous requests for the same driver and trip.
-  // This protects one backend process. Distributed retries belong to #73.
-  const inFlight = new Map<string, Promise<DrivingScore>>();
+  const inFlight = new Map<
+    string,
+    Promise<ScoringSubmissionResult>
+  >();
+
+  async function completedResult(
+    driverId: string,
+    tripId: string,
+  ): Promise<ScoringSubmissionResult> {
+    const stored = await repository.findScore(driverId, tripId);
+
+    if (stored.error || !isValidScore(stored.data, tripId)) {
+      throw new ScoringError(
+        503,
+        "Could not retrieve the driving score.",
+        "storage_error",
+      );
+    }
+
+    return {
+      trip_id: stored.data.trip_id,
+      scoring_status: "completed",
+      score: stored.data,
+    };
+  }
 
   async function submitOnce(
     driverId: string,
     tripId: string,
-  ): Promise<DrivingScore> {
-    const existing = await repository.findScore(driverId, tripId);
+  ): Promise<ScoringSubmissionResult> {
+    const attemptId = randomUUID();
+    const claim = await attempts.claim(driverId, tripId, attemptId);
 
-    if (existing.error) {
-      throw new ScoringError(503, "Could not retrieve the driving score.");
+    if (claim.error) {
+      throw new ScoringError(
+        503,
+        "Could not start scoring.",
+        "storage_error",
+      );
     }
 
-    if (existing.data) {
-      if (!isValidScore(existing.data, tripId)) {
-        throw new ScoringError(503, "The stored driving score is invalid.");
-      }
+    switch (claim.data) {
+      case "not_found":
+        throw new ScoringError(404, "Trip not found.");
 
-      return existing.data;
+      case "processing":
+        return {
+          trip_id: tripId,
+          scoring_status: "processing",
+          score: null,
+        };
+
+      case "completed":
+        return completedResult(driverId, tripId);
+
+      case "claimed":
+        break;
+
+      default:
+        throw new ScoringError(
+          503,
+          "The trip scoring state could not be verified.",
+        );
     }
-
-    const savedTrip = await repository.findInput(driverId, tripId);
-
-    if (savedTrip.error) {
-      throw new ScoringError(503, "Could not load the trip for scoring.");
-    }
-
-    if (!savedTrip.data) {
-      throw new ScoringError(404, "Trip not found.");
-    }
-
-    const validation = validateScoringInput(savedTrip.data);
-
-    if (!validation.ok) {
-      throw new ScoringError(400, validation.error);
-    }
-
-    let score: DrivingScore;
 
     try {
-      score = await adapter.score(validation.trip);
-    } catch {
-      throw new ScoringError(503, "Could not score the trip.");
+      const savedTrip = await repository.findInput(driverId, tripId);
+
+      if (savedTrip.error) {
+        throw new ScoringError(
+          503,
+          "Could not load the trip for scoring.",
+          "storage_error",
+        );
+      }
+
+      if (!savedTrip.data) {
+        throw new ScoringError(404, "Trip not found.");
+      }
+
+      const validation = validateScoringInput(savedTrip.data);
+
+      if (!validation.ok) {
+        throw new ScoringError(
+          400,
+          validation.error,
+          "invalid_input",
+        );
+      }
+
+      const score = await adapter.score(validation.trip);
+
+      if (!isValidScore(score, tripId)) {
+        throw new ScoringError(
+          503,
+          "The scoring service returned an invalid result.",
+          "invalid_response",
+        );
+      }
+
+      const completed = await attempts.complete(
+        driverId,
+        attemptId,
+        score,
+      );
+
+      if (completed.error || !completed.data) {
+        throw new ScoringError(
+          503,
+          "Could not save the driving score.",
+          "storage_error",
+        );
+      }
+
+      return await completedResult(driverId, tripId);
+    } catch (error) {
+      const failure = safeScoringError(error);
+
+      try {
+        const recorded = await attempts.fail(
+          driverId,
+          tripId,
+          attemptId,
+          failure.failureCode ?? "scoring_failed",
+        );
+
+        if (recorded.error) {
+          throw new Error("Failure status could not be recorded.");
+        }
+
+        // false means this attempt no longer owns the trip, or a score
+        // already exists. The database leaves that newer state untouched.
+      } catch {
+        throw new ScoringError(
+          503,
+          "Scoring failed and its status could not be recorded.",
+          "storage_error",
+        );
+      }
+
+      throw failure;
     }
-
-    if (!isValidScore(score, tripId)) {
-      throw new ScoringError(503, "The scoring service returned an invalid result.");
-    }
-
-    const saved = await repository.saveScore(driverId, score);
-
-    if (saved.error || !saved.data) {
-      throw new ScoringError(503, "Could not save the driving score.");
-    }
-
-    // Return the stored result, including when another request saved first.
-    const stored = await repository.findScore(driverId, tripId);
-
-    if (stored.error || !isValidScore(stored.data, tripId)) {
-      throw new ScoringError(503, "Could not retrieve the saved driving score.");
-    }
-
-    return stored.data;
   }
 
   return {
     submit(driverId, tripId) {
-      const key = `${driverId}:${tripId}`.toLowerCase();
+      const normalizedDriverId = driverId.toLowerCase();
+      const normalizedTripId = tripId.toLowerCase();
+      const key = `${normalizedDriverId}:${normalizedTripId}`;
+
       const pending = inFlight.get(key);
 
       if (pending) {
         return pending;
       }
 
-      const request = submitOnce(driverId, tripId).finally(() => {
+      const request = submitOnce(
+        normalizedDriverId,
+        normalizedTripId,
+      ).finally(() => {
         inFlight.delete(key);
       });
 

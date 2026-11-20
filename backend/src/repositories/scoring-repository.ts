@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DrivingScore, ScoringInput } from "../types/scoring";
 import type { GpsReading, MotionReading } from "../types/trip";
 
-type DatabaseResult<T> = {
+export type DatabaseResult<T> = {
   data: T | null;
   error: { message: string } | null;
 };

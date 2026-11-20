@@ -37,7 +37,10 @@ export function createScoringRouter(
       }
 
       console.error("Unexpected error while retrieving a driving score.");
-      res.status(503).json({ error: "Could not retrieve the driving score." });
+
+      res.status(503).json({
+        error: "Could not retrieve the driving score.",
+      });
     }
   });
 
@@ -56,21 +59,25 @@ export function createScoringRouter(
     }
 
     try {
-      const score = await service.submit(driverId, tripId);
+      const result = await service.submit(driverId, tripId);
 
-      res.status(200).json({
-        trip_id: score.trip_id,
-        scoring_status: "completed",
-        score,
-      });
+      res
+        .status(result.scoring_status === "processing" ? 202 : 200)
+        .json(result);
     } catch (error) {
       if (error instanceof ScoringError) {
-        res.status(error.status).json({ error: error.message });
+        res.status(error.status).json({
+          error: error.message,
+          failure_code: error.failureCode,
+        });
         return;
       }
 
       console.error("Unexpected error while scoring a trip.");
-      res.status(503).json({ error: "Could not score the trip." });
+
+      res.status(503).json({
+        error: "Could not score the trip.",
+      });
     }
   });
 
