@@ -43,6 +43,7 @@ export default function HomeScreen() {
     motionReadingCount,
         lastMotionReading,
             backgroundDenied,
+                recordingInBackground,
   } = useTripSession();
 
   // When the sign-in expired, sign out on this phone only (like Settings) so
@@ -157,6 +158,13 @@ export default function HomeScreen() {
                 GPS readings: {readings.length}
                 {'\n'}
                 Last: {lastReading.latitude.toFixed(5)}, {lastReading.longitude.toFixed(5)}
+              </Text>
+            ) : null}
+                        {isRecording ? (
+              <Text style={styles.captureInfo}>
+                {recordingInBackground
+                  ? 'Background recording: on'
+                  : 'Background recording: off (keep the app open)'}
               </Text>
             ) : null}
                         {motionUnavailable ? (
@@ -585,3 +593,4 @@ captureInfo: {
     textDecorationLine: 'underline',
   },
 });
+

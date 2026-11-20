@@ -23,6 +23,7 @@
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.14",
     "expo-web-browser": "~58.0.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -51,7 +52,9 @@
     "test:auth": "node --test tests/auth.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:trips": "node --test tests/save-recorded-trip.test.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:location": "node --test tests/trip-location.test.mjs"
   },
   "private": true
 }
+

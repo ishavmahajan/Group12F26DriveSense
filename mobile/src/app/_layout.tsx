@@ -4,6 +4,8 @@ import { ActivityIndicator, useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider, useAuth } from '@/auth/auth-provider';
+// Registers the background trip-location task as soon as the app loads (AB#67)
+import '@/services/trip-location-task';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -29,3 +31,4 @@ function AuthRoutes() {
     </Stack.Protected>
   </Stack>;
 }
+
