@@ -33,9 +33,29 @@ export function useTripScore(tripId: string | undefined) {
   }, [tripId]);
 
   useEffect(() => {
-    load();
-    return () => requestRef.current?.abort();
-  }, [load]);
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    if (!tripId) {
+      queueMicrotask(() => {
+        if (!controller.signal.aborted) setStatus('not-found');
+      });
+      return () => controller.abort();
+    }
+    fetchTripScore(tripId, controller.signal)
+      .then((score) => {
+        if (!controller.signal.aborted) {
+          setResult(score);
+          setStatus('success');
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setResult(null);
+        setStatus(error instanceof TripNotFoundError ? 'not-found' : 'error');
+      });
+    return () => controller.abort();
+  }, [tripId]);
 
   return { result, status, reload: load };
 }
