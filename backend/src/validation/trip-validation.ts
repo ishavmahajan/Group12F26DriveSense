@@ -11,7 +11,7 @@ export function isTripId(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
-export function validateTripPayload(body: unknown): TripValidationResult {
+export function validateTripPayload(body: unknown, maxMotionReadings = 10000): TripValidationResult {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, error: "A trip object is required." };
   }
@@ -83,8 +83,8 @@ export function validateTripPayload(body: unknown): TripValidationResult {
     return { ok: false, error: "One or more GPS readings are invalid." };
   }
 
-  if (!Array.isArray(motion_readings) || motion_readings.length > 10000) {
-    return { ok: false, error: "Motion readings must be an array with at most 10000 entries." };
+  if (!Array.isArray(motion_readings) || motion_readings.length > maxMotionReadings) {
+    return { ok: false, error: `Motion readings must be an array with at most ${maxMotionReadings} entries.` };
   }
 
   const validMotionReadings = motion_readings.every((value: unknown) => {
@@ -131,3 +131,4 @@ export function validateTripPayload(body: unknown): TripValidationResult {
     },
   };
 }
+

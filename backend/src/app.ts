@@ -1,5 +1,7 @@
 import express, { type RequestHandler } from "express";
 import { previewCors } from "./middleware/preview-cors";
+import type { TripUploadRepository } from "./repositories/trip-upload-repository";
+import { createTripUploadRouter } from "./routes/trip-uploads";
 import type { TripRepository } from "./repositories/trip-repository";
 import { createScoringRouter } from "./routes/scoring";
 import { createTripRouter } from "./routes/trips";
@@ -10,12 +12,17 @@ type AppOptions = {
   tripApiEnabled: boolean;
   tripRepository: TripRepository;
   authenticate: RequestHandler;
+  tripUploadRepository?: TripUploadRepository;
   scoringService?: ScoringService;
   scoringQueryService?: ScoringQueryService;
 };
 
 export function createApp(options: AppOptions) {
   const app = express();
+
+  if (options.tripApiEnabled) {
+    app.use("/trip-uploads", previewCors, createTripUploadRouter(options.tripUploadRepository, options.authenticate));
+  }
 
   app.use(express.json({ limit: "2mb" }));
 

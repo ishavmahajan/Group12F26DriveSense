@@ -1,4 +1,5 @@
 import type { GpsReading, MotionReading } from "./trip";
+import type { UploadMetadata } from "./trip-upload";
 
 export type ScoringInput = {
   trip_id: string;
@@ -6,6 +7,7 @@ export type ScoringInput = {
   end_time: string;
   readings: GpsReading[];
   motion_readings: MotionReading[];
+  upload_metadata?: UploadMetadata | null;
 };
 
 export type DrivingScore = {

@@ -14,7 +14,7 @@ export const previewCors: RequestHandler = (req, res, next) => {
     res.setHeader("Vary", "Origin");
 
     if (req.method === "OPTIONS") {
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       res.sendStatus(204);
       return;
@@ -23,3 +23,4 @@ export const previewCors: RequestHandler = (req, res, next) => {
 
   next();
 };
+

@@ -60,6 +60,10 @@ export function createTripRouter(
       const { data, error } = await repository.save(driverId, result.trip);
 
       if (error) {
+        if (error.code === "PT409") {
+          res.status(409).json({ error: "This recording uses chunked upload.", code: "upload_conflict" });
+          return;
+        }
         console.error("Trip save failed:", error.message);
         res.status(500).json({ error: "Could not save the trip." });
         return;
@@ -77,3 +81,4 @@ export function createTripRouter(
 
   return router;
 }
+
