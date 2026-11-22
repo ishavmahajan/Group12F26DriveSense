@@ -2,28 +2,10 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { TripColors } from '@/constants/theme';
 import type { GpsReading } from '@/types/trip';
-
-type PlotPoint = GpsReading & { left: `${number}%`; top: `${number}%` };
-
-function project(readings: GpsReading[]): PlotPoint[] {
-  if (readings.length === 0) return [];
-  const latitudes = readings.map((point) => point.latitude);
-  const longitudes = readings.map((point) => point.longitude);
-  const minLat = Math.min(...latitudes);
-  const maxLat = Math.max(...latitudes);
-  const minLon = Math.min(...longitudes);
-  const maxLon = Math.max(...longitudes);
-  const latRange = maxLat - minLat || 1;
-  const lonRange = maxLon - minLon || 1;
-  return readings.map((point) => ({
-    ...point,
-    left: `${8 + ((point.longitude - minLon) / lonRange) * 84}%`,
-    top: `${8 + ((maxLat - point.latitude) / latRange) * 84}%`,
-  }));
-}
+import { buildTripRouteMap, type PlotPoint } from '@/utils/trip-route-map';
 
 export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
-  const points = project(readings);
+  const { points, highSpeed } = buildTripRouteMap(readings);
   if (points.length === 0) {
     return (
       <View style={styles.empty}>
@@ -32,8 +14,6 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
       </View>
     );
   }
-  const highSpeed = points.filter((point) => (point.speed_mps ?? 0) >= 30);
-
   return (
     <View>
       <View style={styles.header}>
