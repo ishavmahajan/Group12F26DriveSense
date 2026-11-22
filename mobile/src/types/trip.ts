@@ -7,6 +7,14 @@ export type CompletedTrip = {
   start_time: string; // ISO date-time, e.g. "2026-11-04T08:15:00Z"
   end_time: string; // ISO date-time; always set for completed trips
   scoring_status: string;
+  location_readings?: GpsReading[];
+};
+
+export type GpsReading = {
+  recorded_at: string;
+  latitude: number;
+  longitude: number;
+  speed_mps?: number | null;
 };
 
 export type DrivingScore = {

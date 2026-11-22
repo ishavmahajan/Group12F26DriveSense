@@ -4,6 +4,7 @@ import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { HistoryLoading, HistoryMessage } from '@/components/history-state';
 import { TripScoreCard } from '@/components/trip-score-card';
+import { TripRouteMap } from '@/components/trip-route-map';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrip } from '@/hooks/use-completed-trip';
 import { useTripScore } from '@/hooks/use-trip-score';
@@ -86,6 +87,9 @@ function TripDetails({ trip, score }: { trip: CompletedTrip; score: ReturnType<t
           </View>
         ))}
       </View>
+      <View style={[styles.card, styles.mapCard]}>
+        <TripRouteMap readings={trip.location_readings ?? []} />
+      </View>
     </ScrollView>
   );
 }
@@ -117,6 +121,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  mapCard: { marginTop: 14, paddingVertical: 18 },
   summary: {
     flexDirection: 'row',
     alignItems: 'center',

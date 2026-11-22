@@ -8,6 +8,7 @@ export type CompletedTrip = {
   end_time: string;
   scoring_status: string;
   scoring_failure_code?: ScoringFailureCode | null;
+  location_readings?: GpsReading[];
 };
 
 export type GpsReading = {

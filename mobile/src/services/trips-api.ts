@@ -84,7 +84,27 @@ function isCompletedTrip(value: unknown): value is CompletedTrip {
     typeof trip.scoring_status === 'string' &&
     (trip.client_trip_id === undefined ||
       trip.client_trip_id === null ||
-      typeof trip.client_trip_id === 'string')
+      typeof trip.client_trip_id === 'string') &&
+    (trip.location_readings === undefined ||
+      (Array.isArray(trip.location_readings) && trip.location_readings.every(isGpsReading)))
+  );
+}
+
+function isGpsReading(value: unknown) {
+  if (!value || typeof value !== 'object') return false;
+  const reading = value as Record<string, unknown>;
+  return (
+    typeof reading.recorded_at === 'string' &&
+    typeof reading.latitude === 'number' &&
+    Number.isFinite(reading.latitude) &&
+    reading.latitude >= -90 &&
+    reading.latitude <= 90 &&
+    typeof reading.longitude === 'number' &&
+    Number.isFinite(reading.longitude) &&
+    reading.longitude >= -180 &&
+    reading.longitude <= 180 &&
+    (reading.speed_mps === undefined || reading.speed_mps === null ||
+      (typeof reading.speed_mps === 'number' && Number.isFinite(reading.speed_mps)))
   );
 }
 
