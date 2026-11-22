@@ -3,8 +3,10 @@ import { SymbolView } from 'expo-symbols';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { HistoryLoading, HistoryMessage } from '@/components/history-state';
+import { TripScoreCard } from '@/components/trip-score-card';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrip } from '@/hooks/use-completed-trip';
+import { useTripScore } from '@/hooks/use-trip-score';
 import type { CompletedTrip } from '@/types/trip';
 import { formatTripDate, formatTripDuration, formatTripTime } from '@/utils/trip-format';
 
@@ -14,6 +16,7 @@ export default function TripDetailsScreen() {
   const router = useRouter();
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const { trip, status, reload } = useCompletedTrip(tripId);
+  const score = useTripScore(tripId);
 
   // Normally History is underneath; after opening a link directly it isn't
   const backToHistory = () => (router.canGoBack() ? router.back() : router.replace('/history'));
@@ -45,10 +48,10 @@ export default function TripDetailsScreen() {
     );
   }
 
-  return <TripDetails trip={trip} />;
+  return <TripDetails trip={trip} score={score.result} />;
 }
 
-function TripDetails({ trip }: { trip: CompletedTrip }) {
+function TripDetails({ trip, score }: { trip: CompletedTrip; score: ReturnType<typeof useTripScore>['result'] }) {
   const date = formatTripDate(trip.start_time);
   const rows = [
     { label: 'Start time', value: formatTripTime(trip.start_time) },
@@ -58,6 +61,7 @@ function TripDetails({ trip }: { trip: CompletedTrip }) {
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
+      <TripScoreCard result={score} />
       <View style={styles.card}>
         <View style={styles.summary}>
           <View style={styles.icon}>
