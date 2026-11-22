@@ -48,10 +48,10 @@ export default function TripDetailsScreen() {
     );
   }
 
-  return <TripDetails trip={trip} score={score.result} />;
+  return <TripDetails trip={trip} score={score} />;
 }
 
-function TripDetails({ trip, score }: { trip: CompletedTrip; score: ReturnType<typeof useTripScore>['result'] }) {
+function TripDetails({ trip, score }: { trip: CompletedTrip; score: ReturnType<typeof useTripScore> }) {
   const date = formatTripDate(trip.start_time);
   const rows = [
     { label: 'Start time', value: formatTripTime(trip.start_time) },
@@ -61,7 +61,7 @@ function TripDetails({ trip, score }: { trip: CompletedTrip; score: ReturnType<t
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <TripScoreCard result={score} />
+      <TripScoreCard result={score.result} status={score.status} onRetry={score.reload} />
       <View style={styles.card}>
         <View style={styles.summary}>
           <View style={styles.icon}>
