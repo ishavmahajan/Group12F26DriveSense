@@ -8,3 +8,17 @@ export type CompletedTrip = {
   end_time: string; // ISO date-time; always set for completed trips
   scoring_status: string;
 };
+
+export type DrivingScore = {
+  trip_id: string;
+  value: number;
+  source: 'mock' | 'external';
+  scored_at: string;
+};
+
+export type TripScore = {
+  trip_id: string;
+  scoring_status: 'pending' | 'processing' | 'completed' | 'failed';
+  score: DrivingScore | null;
+  failure_code?: string;
+};
