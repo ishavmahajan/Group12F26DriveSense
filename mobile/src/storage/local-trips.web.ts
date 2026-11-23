@@ -14,7 +14,7 @@ function summary({ payload: _payload, ...rest }: LocalTrip): LocalTripSummary {
   return rest;
 }
 
-export async function saveLocalTrip(accountId: string, payload: TripPayload): Promise<LocalTrip> {
+export async function saveLocalTrip(accountId: string, payload: TripPayload, clientTripId: string = randomUUID()): Promise<LocalTrip> {
   const existing = [...trips.values()].find(
     (trip) => trip.accountId === accountId && trip.startTime === payload.start_time,
   );
@@ -22,7 +22,7 @@ export async function saveLocalTrip(accountId: string, payload: TripPayload): Pr
 
   const now = new Date().toISOString();
   const trip: LocalTrip = {
-    clientTripId: randomUUID(),
+    clientTripId,
     accountId,
     status: 'pending',
     startTime: payload.start_time,
@@ -69,3 +69,4 @@ export async function markLocalTripSynced(
     updatedAt: new Date().toISOString(),
   });
 }
+
