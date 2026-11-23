@@ -3,10 +3,11 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TripColors } from '@/constants/theme';
 import type { CompletedTrip } from '@/types/trip';
+import { scoringStatusLabel } from '@/services/score-contract';
 import { formatTripDate, formatTripDuration, formatTripTime } from '@/utils/trip-format';
 
 type TripListItemProps = {
-  trip: Pick<CompletedTrip, 'start_time' | 'end_time'>;
+  trip: Pick<CompletedTrip, 'start_time' | 'end_time'> & Partial<Pick<CompletedTrip, 'scoring_status'>>;
 } & (
   | { pending?: false; onPress: () => void }
   // Stored on the phone but not uploaded yet: shown, but can't be opened
@@ -35,6 +36,7 @@ export function TripListItem({ trip, pending, onPress }: TripListItemProps) {
       <View style={styles.copy}>
         <Text style={styles.date}>{date}</Text>
         <Text style={styles.times}>{times}</Text>
+        {!pending && trip.scoring_status ? <Text style={styles.scoreStatus}>{scoringStatusLabel(trip.scoring_status)}</Text> : null}
         {pending ? (
           <View style={styles.pendingLine}>
             <SymbolView
@@ -75,7 +77,7 @@ export function TripListItem({ trip, pending, onPress }: TripListItemProps) {
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}`}
+      accessibilityLabel={`Trip on ${date}, ${times}, ${duration}, ${scoringStatusLabel(trip.scoring_status ?? '')}`}
       accessibilityHint="Opens the trip details">
       {content}
     </Pressable>
@@ -83,6 +85,7 @@ export function TripListItem({ trip, pending, onPress }: TripListItemProps) {
 }
 
 const styles = StyleSheet.create({
+  scoreStatus: { color: TripColors.green, fontSize: 12, fontWeight: '600', marginTop: 3 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -153,3 +156,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+
