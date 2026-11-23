@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { HistoryLoading, HistoryMessage } from '@/components/history-state';
+import { TripScorePanel } from '@/components/trip-score-panel';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrip } from '@/hooks/use-completed-trip';
 import type { CompletedTrip } from '@/types/trip';
@@ -18,7 +19,7 @@ export default function TripDetailsScreen() {
   // Normally History is underneath; after opening a link directly it isn't
   const backToHistory = () => (router.canGoBack() ? router.back() : router.replace('/history'));
 
-  if (status === 'loading') {
+  if (status === 'loading' || (trip && trip.trip_id !== tripId)) {
     return <HistoryLoading message="Loading trip…" />;
   }
 
@@ -82,6 +83,7 @@ function TripDetails({ trip }: { trip: CompletedTrip }) {
           </View>
         ))}
       </View>
+      <TripScorePanel key={trip.trip_id} tripId={trip.trip_id} />
     </ScrollView>
   );
 }
@@ -162,3 +164,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
+
