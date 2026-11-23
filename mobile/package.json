@@ -55,6 +55,10 @@
     "test": "node --test tests/*.test.mjs",
     "test:location": "node --test tests/trip-location.test.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.9"
+    }
+  }
 }
-
