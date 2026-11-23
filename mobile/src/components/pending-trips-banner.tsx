@@ -8,6 +8,7 @@ type PendingTripsBannerProps = {
   pendingCount: number;
   uploading: boolean;
   lastResult: PendingUploadResult;
+  failureMessage?: string | null;
   // An automatic retry is scheduled after a temporary failure
   retryScheduled: boolean;
   onUpload: () => void;
@@ -29,6 +30,7 @@ export function PendingTripsBanner({
   pendingCount,
   uploading,
   lastResult,
+  failureMessage,
   retryScheduled,
   onUpload,
   onSignIn,
@@ -121,7 +123,7 @@ export function PendingTripsBanner({
         tintColor={WARNING_COLOR}
         size={16}
       />
-      <Text style={styles.text}>{message}</Text>
+      <Text style={styles.text}>{message}{failureMessage ? `\n${failureMessage}` : ''}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Upload saved trips now"
@@ -167,3 +169,4 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
 });
+

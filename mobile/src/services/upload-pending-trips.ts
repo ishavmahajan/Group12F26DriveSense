@@ -12,6 +12,7 @@ type Dependencies = {
   // Why an upload failed (see upload-errors.ts)
   classify: (error: unknown) => UploadFailureKind;
   warn: (message: string, error: unknown) => void;
+  describeFailure?: (error: unknown) => string;
 };
 
 // How an upload run ended:
@@ -25,7 +26,7 @@ type Dependencies = {
 // - busy: another run was already going; this one did nothing
 export type PendingUploadOutcome =
   | { kind: 'all-uploaded'; remaining: LocalTripSummary[] }
-  | { kind: 'some-failed'; remaining: LocalTripSummary[]; retryable: boolean }
+  | { kind: 'some-failed'; remaining: LocalTripSummary[]; retryable: boolean; failureMessage?: string }
   | { kind: 'sign-in-required'; remaining: LocalTripSummary[] }
   | { kind: 'account-changed'; remaining: LocalTripSummary[] }
   | { kind: 'read-failed' }
@@ -54,6 +55,7 @@ export function createPendingTripsUploader(deps: Dependencies) {
 
       let failed = 0;
       let temporaryFailures = 0;
+      let failureMessage: string | undefined;
       // Set when continuing would be pointless or unsafe for every other trip
       let stopReason: 'sign-in-required' | 'account-changed' | null = null;
       for (const summary of trips) {
@@ -66,6 +68,7 @@ export function createPendingTripsUploader(deps: Dependencies) {
         } catch (error) {
           failed += 1;
           deps.warn('Could not upload a pending trip:', error);
+          failureMessage ??= deps.describeFailure?.(error);
           const kind = deps.classify(error);
           if (kind === 'temporary') temporaryFailures += 1;
           // A sign-in problem affects every trip, and a trip must never be
@@ -91,10 +94,11 @@ export function createPendingTripsUploader(deps: Dependencies) {
       if (stopReason) return { kind: stopReason, remaining };
       return failed === 0 && remaining.length === 0
         ? { kind: 'all-uploaded', remaining }
-        : { kind: 'some-failed', remaining, retryable: temporaryFailures > 0 };
+        : { kind: 'some-failed', remaining, retryable: temporaryFailures > 0, ...(failureMessage ? { failureMessage } : {}) };
     } finally {
       running = false;
       endActivity();
     }
   };
 }
+

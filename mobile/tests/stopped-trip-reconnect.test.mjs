@@ -12,7 +12,7 @@ function load(file, imports = {}) {
   vm.runInNewContext(code, { exports, require(name) {
     if (!(name in imports)) throw Error(`Unexpected import: ${name}`);
     return imports[name];
-  }, console: { log() {}, warn() {} }, __DEV__: false, setInterval, clearInterval, Date });
+  }, console: { log() {}, warn() {} }, __DEV__: false, setInterval, clearInterval, Date, Headers, Response });
   return exports;
 }
 const connection = load('services/upload-connection', { './reconnect-detector': load('services/reconnect-detector') });
@@ -138,4 +138,25 @@ test('a foreground network event can replace the snapshot and triggers recovery 
 test('background reconnect waits for foreground instead of starting an upload while inactive', async () => {
   const f = fixture(); await settle(); f.app('background'); f.network(online); await settle();
   assert.equal(f.attempts.length, 1); f.app('active'); await settle(); assert.equal(f.attempts.length, 2); f.dispose();
+});
+
+test('the current-trip failure retains a safe reason that Home can display', async () => {
+  const f = fixture({ upload: async () => { throw Object.assign(new Error('private error body'), { kind: 'rejected', status: 400, uploadStage: 'create' }); } });
+  await settle(); assert.equal(f.current().saveStatus, 'failed');
+  assert.match(f.current().saveError, /Starting upload.*400/);
+  assert.equal(f.current().saveError.includes('private error body'), false); f.dispose();
+});
+
+
+test('the actual auth refresh network failure can recover on reconnect without a sign-out', async () => {
+  const { createAuthenticatedRequest } = load('services/authenticated-request');
+  let connected = false, sent = 0;
+  const request = createAuthenticatedRequest({ async getSession() {
+    return connected ? { data: { session: { access_token: 'fresh', user: { id: 'A' } } }, error: null }
+      : { data: { session: null }, error: { name: 'AuthRetryableFetchError' } };
+  } }, async () => { sent++; return new Response('{}'); });
+  const f = fixture({ upload: async () => { await request('/trip-uploads', {}, 'A'); return 'server-trip'; } });
+  await settle(); assert.equal(f.current().saveStatus, 'failed'); assert.match(f.current().saveError, /Session refresh/);
+  connected = true; f.network(online); await settle();
+  assert.equal(f.current().saveStatus, 'saved'); assert.equal(sent, 1); assert.equal(f.attempts.length, 2); f.dispose();
 });

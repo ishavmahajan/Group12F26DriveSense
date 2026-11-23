@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { AppState } from 'react-native';
 import { watchUploadConnection } from '@/services/upload-connection';
-import { classifyUploadError } from '@/services/upload-errors';
+import { classifyUploadError, describeUploadFailure } from '@/services/upload-errors';
 import { notifyTripsSynced } from '@/services/trip-sync-events';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
@@ -27,7 +27,7 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 type SaveResult =
   | { tripKey: string; status: 'saved'; tripId: string }
-  | { tripKey: string; status: 'failed'; retryable: boolean };
+  | { tripKey: string; status: 'failed'; retryable: boolean; message: string };
 
 export function useTripSession() {
     const {
@@ -128,7 +128,7 @@ export function useTripSession() {
       catch { console.warn('Could not refresh trip lists after upload.'); }
     } catch (error) {
       console.warn('Could not save trip:', error);
-      if (mountedRef.current) setSaveResult({ tripKey, status: 'failed', retryable: classifyUploadError(error) === 'temporary' });
+      if (mountedRef.current) setSaveResult({ tripKey, status: 'failed', retryable: classifyUploadError(error) === 'temporary', message: describeUploadFailure(error) });
     } finally {
       savingRef.current = false;
       endActivity();
@@ -156,7 +156,8 @@ export function useTripSession() {
   // same trip ID, and the backend returns the trip it already saved instead of
   // creating a duplicate.
   function retrySave() {
-    if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
+    if (!completedTrip || saveStatus !== 'failed') return;
+    if (savingRef.current) { setSaveResult(null); return; }
     setSaveResult(null);
     saveTrip(completedTrip, recordedByRef.current.get(completedTrip.start_time) ?? accountId);
   }
@@ -261,6 +262,7 @@ export function useTripSession() {
     stats,
     toggleRecording,
     saveStatus,
+    saveError: saveResult?.tripKey === completedTrip?.start_time && saveResult?.status === 'failed' ? saveResult.message : null,
     // Start Trip stays disabled while the last trip is still saving
     savePending: saveStatus === 'saving',
     retrySave,

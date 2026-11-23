@@ -7,7 +7,7 @@ import { createRetryPolicy } from '@/services/retry-policy';
 import { submitTrip } from '@/services/trip-service';
 import { notifyTripsSynced, onTripsSynced } from '@/services/trip-sync-events';
 import { createPendingTripsUploader } from '@/services/upload-pending-trips';
-import { classifyUploadError } from '@/services/upload-errors';
+import { classifyUploadError, describeUploadFailure } from '@/services/upload-errors';
 import { getLocalTrip, listLocalTrips, markLocalTripSynced } from '@/storage/local-trips';
 import type { LocalTripSummary } from '@/types/local-trip';
 
@@ -40,6 +40,7 @@ const uploadPendingTrips = createPendingTripsUploader({
   markSynced: markLocalTripSynced,
   beginActivity: beginAccountActivity,
   classify: classifyUploadError,
+  describeFailure: describeUploadFailure,
   warn: (message, error) => console.warn(message, error),
 });
 
@@ -52,6 +53,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
   const [pendingTrips, setPendingTrips] = useState<LocalTripSummary[]>([]);
   const [uploading, setUploading] = useState(false);
   const [lastResult, setLastResult] = useState<PendingUploadResult>(null);
+  const [failureMessage, setFailureMessage] = useState<string | null>(null);
 
   const read = useCallback(
     (): Promise<ReadResult> =>
@@ -118,6 +120,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
         retryPolicyRef.current.reset();
       }
       setUploading(true);
+      setFailureMessage(null);
       try {
         const outcome = await uploadPendingTrips(accountId, excludeStartTime);
         if (outcome.kind === 'busy') return;
@@ -130,6 +133,7 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
         notifyTripsSynced(); // History refreshes its list
 
         setLastResult(outcome.kind);
+        if (outcome.kind === 'some-failed') setFailureMessage(outcome.failureMessage ?? null);
         if (outcome.kind !== 'some-failed' || !outcome.retryable) {
           // Done, or retrying wouldn't help (sign-in needed, or trips refused)
           if (outcome.kind === 'all-uploaded') retryPolicyRef.current.reset();
@@ -204,7 +208,9 @@ export function usePendingTrips(accountId: string, { excludeStartTime, refreshKe
     pendingCount: visibleTrips.length,
     uploading,
     lastResult,
+    failureMessage,
     retryScheduled,
     uploadPending,
   };
 }
+

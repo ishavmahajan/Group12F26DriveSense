@@ -55,3 +55,45 @@ test('the retry schedule waits longer each time, then stops until reset', () => 
   policy.reset();
   assert.equal(policy.next(), RETRY_DELAYS_MS[0]);
 });
+
+
+test('offline session refresh errors stay temporary instead of becoming a false sign-out', async () => {
+  const transient = Object.assign(new Error('private auth error details'), { name: 'AuthRetryableFetchError', status: 0 });
+  const network = () => assert.fail('A failed refresh must not send an upload');
+  for (const getSession of [
+    async () => ({ data: { session: null }, error: transient }),
+    async () => { throw transient; },
+  ]) {
+    assert.equal(await kindOf(createAuthenticatedRequest({ getSession }, network)('/trips', {}, 'account-a')), 'temporary');
+  }
+  const invalid = { getSession: async () => ({ data: { session: null }, error: { name: 'AuthApiError', status: 401 } }) };
+  assert.equal(await kindOf(createAuthenticatedRequest(invalid, network)('/trips')), 'sign-in-required');
+});
+
+test('reconnecting after a transient refresh obtains a fresh token and preserves the original account', async () => {
+  let connected = false, requests = 0;
+  const auth = { async getSession() { return connected
+    ? { data: { session: session('account-a') }, error: null }
+    : { data: { session: null }, error: { name: 'AuthRetryableFetchError' } }; } };
+  const request = createAuthenticatedRequest(auth, async () => { requests++; return new Response('{}'); });
+  assert.equal(await kindOf(request('/trips', {}, 'account-a')), 'temporary'); connected = true;
+  assert.equal((await request('/trips', {}, 'account-a')).status, 200); assert.equal(requests, 1);
+  assert.equal(await kindOf(request('/trips', {}, 'account-b')), 'other-account'); assert.equal(requests, 1);
+});
+
+test('on-screen upload diagnostics show safe categories and stages without raw error text', () => {
+  const { describeUploadFailure } = loadTs('../src/services/upload-errors.ts');
+  const privateText = 'secret token and precise coordinates';
+  const examples = [
+    Object.assign(new Error(privateText), { kind: 'temporary', status: 503, uploadStage: 'create' }),
+    Object.assign(new Error(privateText), { kind: 'rejected', code: 'conflicting_timestamps' }),
+    Object.assign(new Error(privateText), { kind: 'temporary', code: 'session_refresh_unavailable' }),
+    Object.assign(new Error(privateText), { kind: 'temporary', code: 'upload_timeout', uploadStage: 'chunk' }),
+    new Error(privateText),
+  ];
+  for (const error of examples) assert.equal(describeUploadFailure(error).includes(privateText), false);
+  assert.match(describeUploadFailure(examples[0]), /Starting upload.*503/);
+  assert.match(describeUploadFailure(examples[1]), /same timestamp/);
+  assert.match(describeUploadFailure(examples[2]), /Session refresh/);
+  assert.match(describeUploadFailure(examples[3]), /Sending a chunk.*timed out/);
+});

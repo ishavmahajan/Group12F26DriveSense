@@ -27,7 +27,7 @@ export function createRecordedTripSaver(deps: Dependencies) {
       deps.warn('Could not keep trip on the phone:', error);
       // A chunk session must have a durable payload before reserving an ID on
       // the server, so an app restart can recreate its exact upload plan.
-      if (trip.upload_schema_version === 1) throw error;
+      if (trip.upload_schema_version === 1) throw Object.assign(new Error('Local recording storage failed.'), { kind: 'temporary', code: 'local_storage' });
     }
 
     if (local) {

@@ -162,3 +162,21 @@ test('GPS accuracy stays unknown when absent and GPS gaps are preserved rather t
   assert.equal(gps.length, 2); assert.equal(gps[0].accuracy_m, null);
   assert.equal(Date.parse(gps[1].recorded_at) - Date.parse(gps[0].recorded_at), 9000);
 });
+
+test('a stalled session lookup times out even when its promise ignores AbortSignal', async () => {
+  let finishSession;
+  let calls = 0;
+  const request = createAuthenticatedRequest({ getSession: () => new Promise(resolve => { finishSession = resolve; }) }, async () => { calls++; return Response.json({}); });
+  const send = uploader.createChunkedTripUploader(request, 'https://example.invalid', 10);
+  await assert.rejects(send(recording(1), randomUUID(), 'A'), error => error.code === 'upload_timeout' && error.uploadStage === 'create');
+  finishSession({ data: { session: { access_token: 'late-token', user: { id: 'A' } } }, error: null });
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(calls, 0, 'late authentication must not start an aborted upload');
+});
+
+test('a stalled response body also times out and HTTP failure reports its upload stage', async () => {
+  const send = uploader.createChunkedTripUploader(async () => ({ ok: true, text: () => new Promise(() => {}) }), 'https://example.invalid', 10);
+  await assert.rejects(send(recording(1), randomUUID(), 'A'), error => error.code === 'upload_timeout');
+  const s = server(); s.fail(400);
+  await assert.rejects(sendFor(s)(recording(1), randomUUID(), 'A'), error => error.status === 400 && error.uploadStage === 'create');
+});

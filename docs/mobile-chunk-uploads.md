@@ -85,3 +85,25 @@ A supplied CSV with only time/position/speed is useful for GPS edge cases but
 cannot supply missing accuracy, accelerometer readings, timezone or calibration.
 Do not publish private route data as a repository fixture or infer a complete
 numeric score from that export alone.
+
+## Diagnosing a failed phone upload
+
+Home now shows a fixed, safe reason below the current-trip failure and on the
+pending-trip banner after app reopen. It identifies local storage, timestamp or
+sensor/metadata validation, authentication, backend HTTP status and upload stage
+(create/progress/chunk/finalize), response confirmation or timeout. Raw server
+bodies, exception text, credentials and sensor data are not displayed.
+
+Transient Supabase `AuthRetryableFetchError` during an offline session refresh
+remains a temporary failure, so reconnect can retry it. A missing or rejected
+session still requires sign-in, and account pinning is unchanged. The 30-second
+request deadline now bounds session lookup and response reading as well as
+fetch; a delayed session lookup cannot start a request after its signal was
+cancelled. Tests cover both an ignored abort during lookup and a stalled body.
+
+The initial Windows checks and short online phone upload/count verification
+passed. A later offline phone upload did not recover, and manual Retry did not
+confirm upload; Metro supplied no upload error after the network transition.
+The refresh classification and timeout gaps were reproduced and repaired while
+investigating, but the precise cause of that particular phone failure remains
+unconfirmed until the new on-screen reason or successful retry is observed.
