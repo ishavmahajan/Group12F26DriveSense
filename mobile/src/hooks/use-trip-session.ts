@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { AppState } from 'react-native';
+import { tripTimingWarning } from '@/services/trip-upload-plan';
 import { watchUploadConnection } from '@/services/upload-connection';
 import { classifyUploadError, describeUploadFailure } from '@/services/upload-errors';
 import { notifyTripsSynced } from '@/services/trip-sync-events';
@@ -73,6 +74,8 @@ export function useTripSession() {
       buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings, metadata: getMotionMetadata() }),
     [startedAt, endedAt, readings, motion.readings, getMotionMetadata],
   );
+
+  const saveWarning = useMemo(() => completedTrip ? tripTimingWarning(completedTrip) : null, [completedTrip]);
 
   // Save each finished trip once. A trip is identified by its start time.
   // The result is stored per trip, so starting a new trip clears the status
@@ -262,6 +265,7 @@ export function useTripSession() {
     stats,
     toggleRecording,
     saveStatus,
+    saveWarning,
     saveError: saveResult?.tripKey === completedTrip?.start_time && saveResult?.status === 'failed' ? saveResult.message : null,
     // Start Trip stays disabled while the last trip is still saving
     savePending: saveStatus === 'saving',
