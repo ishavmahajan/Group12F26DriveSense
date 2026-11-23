@@ -326,3 +326,28 @@ test("unexpected errors and failed acknowledgements are redacted and remain reco
   assert.equal(await w.runOnce(),false);assert.equal(reports,1);assert.equal((await row(id)).state,"leased");
   await expire(id);await worker().runOnce();assert.equal((await row(id)).state,"done");
 });
+
+
+test("a retried SQL trip with PostgreSQL microseconds persists insufficient data once", async () => {
+  const id = await save();
+  await db.query("UPDATE public.trips SET start_time='2026-11-23T09:52:10.123456+00:00', end_time='2026-11-23T09:53:10.123456+00:00', scoring_status='failed', scoring_failure_code='timeout' WHERE trip_id=$1", [id]);
+  await db.query("UPDATE public.scoring_jobs SET state='stopped', attempts=3, failure_code='timeout' WHERE trip_id=$1", [id]);
+  // Return SQL text rather than JS Date: PostgREST retains all six fractional digits.
+  const rawRepository: ScoringRepository = { ...repository, async findInput(owner, tripId) {
+    const result = await db.query<any>(`SELECT trip_id, to_char(start_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') start_time,
+      to_char(end_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') end_time
+      FROM public.trips WHERE driver_id=$1 AND trip_id=$2`, [owner, tripId]);
+    return { data: { ...result.rows[0], readings: [], motion_readings: [] }, error: null };
+  } };
+  assert.equal((await request(`/trips/${id}/score/retry`, "POST")).status, 202);
+  const runner = createScoringWorker(jobs, createScoringService(rawRepository, realAdapter, attempts, "rules-v1-proposed"));
+  assert.equal(await runner.runOnce(), true);
+  const assessment = await (await request(`/trips/${id}/score`)).json() as any;
+  assert.equal(assessment.scoring_status, "insufficient_data");
+  assert.equal(assessment.score, null);
+  assert.equal(assessment.assessment.details.coverage.trip_seconds, 60);
+  assert.equal((await row(id)).state, "done");
+  assert.equal((await row(id)).attempts, 1);
+  assert.equal(await runner.runOnce(), false);
+  assert.deepEqual(await (await request(`/trips/${id}/score`)).json(), assessment);
+});
