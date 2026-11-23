@@ -1,4 +1,6 @@
 import { scoringMode } from "./scoring/scoring-mode";
+import { createScoringJobRepository } from "./repositories/scoring-job-repository";
+import { automaticScoringEnabled, createScoringWorker } from "./scoring/scoring-worker";
 import { createRuleBasedScoringAdapter } from "./scoring/rule-based-scoring-adapter";
 import { createTomTomSpeedLimitProvider } from "./scoring/tomtom-speed-limit-provider";
 import process from "node:process";
@@ -41,6 +43,10 @@ const scoringQueryService = createScoringQueryService(
   scoringRepository,
 );
 
+const autoEnabled = automaticScoringEnabled(mode);
+const scoringJobs = autoEnabled ? createScoringJobRepository(supabaseAdmin) : undefined;
+const worker = scoringJobs && scoringService ? createScoringWorker(scoringJobs, scoringService) : undefined;
+
 const app = createApp({
   tripApiEnabled:
     process.env.NODE_ENV === "development" &&
@@ -50,10 +56,19 @@ const app = createApp({
   tripUploadRepository: createTripUploadRepository(supabaseAdmin),
   scoringService,
   scoringQueryService,
+  scoringJobRepository: scoringJobs,
 });
 
 const host = process.env.HOST ?? "127.0.0.1";
 
-app.listen(3000, host, () => {
+const server = app.listen(3000, host, () => {
   console.log(`Backend running at http://${host}:3000`);
+  worker?.start();
+});
+
+// Stop claiming new work. An interrupted attempt remains recoverable by its
+// database lease; completion/failure from an older process is token guarded.
+for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => {
+  worker?.stop();
+  server.close();
 });

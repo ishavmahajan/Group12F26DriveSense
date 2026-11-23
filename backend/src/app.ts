@@ -7,6 +7,8 @@ import { createScoringRouter } from "./routes/scoring";
 import { createTripRouter } from "./routes/trips";
 import type { ScoringQueryService } from "./scoring/score-query-service";
 import type { ScoringService } from "./scoring/scoring-service";
+import type { ScoringJobRepository } from "./repositories/scoring-job-repository";
+import { createScoringLifecycleRouter } from "./routes/scoring-lifecycle";
 
 type AppOptions = {
   tripApiEnabled: boolean;
@@ -15,6 +17,7 @@ type AppOptions = {
   tripUploadRepository?: TripUploadRepository;
   scoringService?: ScoringService;
   scoringQueryService?: ScoringQueryService;
+  scoringJobRepository?: ScoringJobRepository;
 };
 
 export function createApp(options: AppOptions) {
@@ -30,6 +33,7 @@ export function createApp(options: AppOptions) {
 
   if (options.tripApiEnabled) {
     app.use(previewCors);
+    app.use("/trips", createScoringLifecycleRouter(options.scoringJobRepository, options.authenticate));
 
     app.use(
       "/trips",
@@ -37,6 +41,7 @@ export function createApp(options: AppOptions) {
         options.scoringService,
         options.authenticate,
         options.scoringQueryService,
+        !!options.scoringJobRepository,
       ),
     );
 

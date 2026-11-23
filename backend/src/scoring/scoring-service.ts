@@ -78,7 +78,10 @@ export function createScoringService(
   adapter: ScoringAdapter,
   attempts: ScoringAttemptRepository,
   requiredRuleVersion?: string,
-): ScoringService {
+): ScoringService & {
+  // Backend worker only: the database has already claimed this exact token.
+  runClaimed(driverId: string, tripId: string, attemptId: string): Promise<ScoringSubmissionResult>;
+} {
   const inFlight = new Map<
     string,
     Promise<ScoringSubmissionResult>
@@ -114,9 +117,12 @@ export function createScoringService(
   async function submitOnce(
     driverId: string,
     tripId: string,
+    claimedAttemptId?: string,
   ): Promise<ScoringSubmissionResult> {
-    const attemptId = randomUUID();
-    const claim = await attempts.claim(driverId, tripId, attemptId);
+    const attemptId = claimedAttemptId ?? randomUUID();
+    const claim = claimedAttemptId
+      ? { data: "claimed", error: null }
+      : await attempts.claim(driverId, tripId, attemptId);
 
     if (claim.error) {
       throw new ScoringError(
@@ -231,6 +237,9 @@ export function createScoringService(
   }
 
   return {
+    runClaimed(driverId, tripId, attemptId) {
+      return submitOnce(driverId, tripId, attemptId);
+    },
     submit(driverId, tripId) {
       const normalizedDriverId = driverId.toLowerCase();
       const normalizedTripId = tripId.toLowerCase();
