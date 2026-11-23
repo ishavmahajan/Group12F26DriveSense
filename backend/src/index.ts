@@ -1,3 +1,6 @@
+import { scoringMode } from "./scoring/scoring-mode";
+import { createRuleBasedScoringAdapter } from "./scoring/rule-based-scoring-adapter";
+import { createTomTomSpeedLimitProvider } from "./scoring/tomtom-speed-limit-provider";
 import process from "node:process";
 import { createApp } from "./app";
 import { createScoringAttemptRepository } from "./repositories/scoring-attempt-repository";
@@ -11,28 +14,27 @@ import { createScoringQueryService } from "./scoring/score-query-service";
 import { createScoringService } from "./scoring/scoring-service";
 import { supabaseAdmin } from "./supabase-admin";
 
-const scoringMode = process.env.SCORING_MODE ?? "disabled";
-
-if (scoringMode !== "disabled" && scoringMode !== "mock") {
-  throw new Error("SCORING_MODE must be disabled or mock.");
-}
-
-if (scoringMode === "mock" && process.env.NODE_ENV !== "development") {
-  throw new Error("Mock scoring is only available in development.");
-}
+const mode = scoringMode();
 
 const tripRepository = createTripRepository(supabaseAdmin);
 const scoringRepository = createScoringRepository(supabaseAdmin);
 const scoringAttempts = createScoringAttemptRepository(supabaseAdmin);
 
 const scoringService =
-  scoringMode === "mock"
+  mode === "mock"
     ? createScoringService(
         scoringRepository,
         createRetryingScoringAdapter(createMockScoringAdapter()),
         scoringAttempts,
       )
-    : undefined;
+    : mode === "rule_based"
+      ? createScoringService(scoringRepository,
+          createRuleBasedScoringAdapter(createTomTomSpeedLimitProvider({
+            enabled: process.env.TOMTOM_SPEED_LIMITS_ENABLED === "true",
+            apiKey: process.env.TOMTOM_API_KEY, maxRequests: 8, timeoutMs: 8000,
+          })),
+          scoringAttempts, "rules-v1-proposed")
+      : undefined;
 
 const scoringQueryService = createScoringQueryService(
   tripRepository,

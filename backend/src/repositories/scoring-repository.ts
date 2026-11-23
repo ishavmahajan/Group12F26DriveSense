@@ -131,7 +131,7 @@ export function createScoringRepository(
       const { data, error } = await client
         .from("driving_scores")
         .select(
-          "trip_id, value, source, scored_at, trips!inner(driver_id)",
+          "trip_id, value, source, scored_at, details, trips!inner(driver_id)",
         )
         .eq("trip_id", tripId)
         .eq("trips.driver_id", driverId)
@@ -141,18 +141,14 @@ export function createScoringRepository(
         return { data: null, error };
       }
 
-      return {
-        data: {
-          trip_id: data.trip_id,
-          value: data.value,
-          source: data.source,
-          scored_at: data.scored_at,
-        },
-        error: null,
-      };
+      if (data.source === "rule_based") return { data: {
+        trip_id: data.trip_id, value: data.value, source: data.source, scored_at: data.scored_at, details: data.details,
+      }, error: null };
+      return { data: { trip_id: data.trip_id, value: data.value, source: data.source, scored_at: data.scored_at }, error: null };
     },
 
     async saveScore(driverId, score) {
+      if (score.source === "rule_based") throw new Error("Rule-based results require attempt-owned completion.");
       return client.rpc("save_driving_score", {
         p_driver_id: driverId,
         p_trip_id: score.trip_id,

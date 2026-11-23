@@ -1,3 +1,4 @@
+import { isRuleBasedScore } from "../validation/rule-based-score-validation";
 import { randomUUID } from "node:crypto";
 import type { ScoringAttemptRepository } from "../repositories/scoring-attempt-repository";
 import type { ScoringRepository } from "../repositories/scoring-repository";
@@ -37,6 +38,7 @@ export function isValidScore(
   }
 
   const score = value as Record<string, unknown>;
+  if (score.source === "rule_based") return isRuleBasedScore(value, tripId);
 
   return (
     typeof score.trip_id === "string" &&
@@ -75,6 +77,7 @@ export function createScoringService(
   repository: ScoringRepository,
   adapter: ScoringAdapter,
   attempts: ScoringAttemptRepository,
+  requiredRuleVersion?: string,
 ): ScoringService {
   const inFlight = new Map<
     string,
@@ -95,6 +98,12 @@ export function createScoringService(
       );
     }
 
+    if (requiredRuleVersion && (stored.data.source !== "rule_based" || stored.data.details.rule_version !== requiredRuleVersion)) {
+      throw new ScoringError(503, "This trip has a demo or older score. A controlled rescore is required.");
+    }
+    if (stored.data.source === "rule_based" && stored.data.details.status === "insufficient_data") {
+      return { trip_id: stored.data.trip_id, scoring_status: "insufficient_data", score: null, assessment: stored.data };
+    }
     return {
       trip_id: stored.data.trip_id,
       scoring_status: "completed",
@@ -156,7 +165,7 @@ export function createScoringService(
         throw new ScoringError(404, "Trip not found.");
       }
 
-      const validation = validateScoringInput(savedTrip.data);
+      const validation = validateScoringInput(savedTrip.data, !!requiredRuleVersion);
 
       if (!validation.ok) {
         throw new ScoringError(

@@ -7,6 +7,7 @@ type ScoringValidationResult =
 
 export function validateScoringInput(
   input: unknown,
+  allowEmptyGps = false,
 ): ScoringValidationResult {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, error: "A saved trip is required." };
@@ -25,7 +26,7 @@ export function validateScoringInput(
     return result;
   }
 
-  if (result.trip.readings.length === 0) {
+  if (!allowEmptyGps && result.trip.readings.length === 0) {
     return {
       ok: false,
       error: "At least one GPS reading is required for scoring.",
