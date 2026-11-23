@@ -96,3 +96,31 @@ API references checked against SDK 58 before implementation:
 - https://docs.expo.dev/versions/v58.0.0/sdk/router/#usefocuseffecteffect-do_not_pass_a_second_prop
 - https://docs.expo.dev/versions/v58.0.0/sdk/network/
 - https://reactnative.dev/docs/appstate
+
+
+## Recovery of the stopped trip on Home
+
+The older pending-trip uploader excludes the stopped trip still displayed on
+Home, because that trip uses its own saver and Retry control. That saver now
+recovers temporary upload failures when the network returns, or when the app
+returns to the foreground online after opening Settings. It retains the original
+account and persisted client trip ID. A connection recovery during an in-flight
+request waits for failure; manual and automatic retries share the same in-flight
+guard. Repeated online events do not start more attempts, and a failed recovery
+does not loop while the connection remains unchanged. Authentication, ownership
+and rejected-data failures are not automatically retried. A confirmed upload
+notifies History and pending lists without submitting a scoring request.
+
+Nine regression tests execute the actual session hook, saver and connection
+watcher with a small hook scheduler and fake native subscriptions. They cover
+the excluded current trip, identity reuse, simultaneous manual/reconnect events,
+in-flight failure, foreground recovery, account changes, terminal upload errors,
+stale network snapshots and subscription cleanup. They do not test native OS
+callback delivery. Repeat the offline stop/reconnect test on the phone without
+tapping Retry, then confirm exactly one History entry and a terminal assessment.
+
+Shared device checks before this repair confirmed offline persistence, manual
+Retry upload, automatic insufficient-data scoring, and unchanged assessment time
+on refresh. The controlled scoring retry also returned insufficient data after
+the saved PostgreSQL timestamp fix. Automatic upload recovery from this revision
+still needs its separate phone check.

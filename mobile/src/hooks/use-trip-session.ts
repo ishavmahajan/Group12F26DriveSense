@@ -2,6 +2,11 @@ import { beginAccountActivity } from '@/auth/account-activity';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { randomUUID } from 'expo-crypto';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
+import { AppState } from 'react-native';
+import { watchUploadConnection } from '@/services/upload-connection';
+import { classifyUploadError } from '@/services/upload-errors';
+import { notifyTripsSynced } from '@/services/trip-sync-events';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
@@ -22,7 +27,7 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 type SaveResult =
   | { tripKey: string; status: 'saved'; tripId: string }
-  | { tripKey: string; status: 'failed' };
+  | { tripKey: string; status: 'failed'; retryable: boolean };
 
 export function useTripSession() {
     const {
@@ -76,6 +81,9 @@ export function useTripSession() {
   // True while a save request is in flight. A ref, so a second tap in the
   // same moment sees it before the screen has re-rendered.
   const savingRef = useRef(false);
+  const recoveryGeneration = useRef(0);
+  const attemptGeneration = useRef(0);
+  const [connectionRevision, setConnectionRevision] = useState(0);
 
   // The account that recorded the trip. It's captured when the save starts, so
   // a trip stays with the account that recorded it.
@@ -110,13 +118,16 @@ export function useTripSession() {
   const saveTrip = useCallback(async (trip: TripPayload, recordedBy: string) => {
     const tripKey = trip.start_time;
     savingRef.current = true;
+    attemptGeneration.current = recoveryGeneration.current;
     const endActivity = beginAccountActivity();
     try {
       const tripId = await persistAndUpload(recordedBy, trip);
-      setSaveResult({ tripKey, status: 'saved', tripId });
+      if (mountedRef.current) setSaveResult({ tripKey, status: 'saved', tripId });
+      try { notifyTripsSynced(); }
+      catch { console.warn('Could not refresh trip lists after upload.'); }
     } catch (error) {
       console.warn('Could not save trip:', error);
-      setSaveResult({ tripKey, status: 'failed' });
+      if (mountedRef.current) setSaveResult({ tripKey, status: 'failed', retryable: classifyUploadError(error) === 'temporary' });
     } finally {
       savingRef.current = false;
       endActivity();
@@ -148,6 +159,29 @@ export function useTripSession() {
     setSaveResult(null);
     saveTrip(completedTrip, recordedByRef.current.get(completedTrip.start_time) ?? accountId);
   }
+
+  useEffect(() => watchUploadConnection({
+    getNetworkState: getNetworkStateAsync,
+    listenNetwork: addNetworkStateListener,
+    currentAppState: () => AppState.currentState ?? null,
+    listenAppState: listener => AppState.addEventListener('change', listener),
+  }, () => {
+    recoveryGeneration.current += 1;
+    setConnectionRevision(recoveryGeneration.current);
+  }), [accountId]);
+
+  // The pending-trip uploader deliberately excludes this trip. Its saver owns
+  // recovery too, retaining the original account and client ID. A reconnect
+  // during an in-flight save is consumed only after that save fails.
+  useEffect(() => {
+    if (AppState.currentState !== 'active' || !completedTrip || savingRef.current || saveResult?.tripKey !== completedTrip.start_time ||
+        saveResult.status !== 'failed' || !saveResult.retryable ||
+        connectionRevision <= attemptGeneration.current) return;
+    const owner = recordedByRef.current.get(completedTrip.start_time);
+    if (owner !== accountId) return;
+    setSaveResult(null);
+    void saveTrip(completedTrip, owner);
+  }, [accountId, completedTrip, connectionRevision, saveResult, saveTrip]);
 
   const elapsedSeconds = useMemo(() => {
     if (!startedAt) return 0;
@@ -251,4 +285,5 @@ async function logLocalTrips(accountId: string, reason: string) {
     console.warn('[local trips] could not read trips on the phone:', error);
   }
 }
+
 
