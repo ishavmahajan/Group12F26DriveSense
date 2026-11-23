@@ -58,7 +58,7 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     '@/hooks/use-recording-account': { useRecordingAccountId: () => owner },
     '@/services/trip-service': { buildTripPayload: () => payload,
       async submitTrip(trip, id, account) { attempts.push({ trip, id, account }); return upload(attempts.length); } },
-    '@/services/save-recorded-trip': saver, '@/services/upload-connection': connection, '@/services/upload-errors': errors,
+    '@/services/save-recorded-trip': saver, '@/services/trip-upload-plan': { tripTimingWarning: () => null }, '@/services/upload-connection': connection, '@/services/upload-errors': errors,
     '@/services/trip-sync-events': { notifyTripsSynced: () => { notices++; } },
     '@/storage/local-trips': { listLocalTrips: async () => [], async saveLocalTrip(account, trip, id) {
       const key = `${account}/${trip.start_time}`; if (!locals.has(key)) locals.set(key, { clientTripId: id }); return locals.get(key);

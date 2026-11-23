@@ -121,11 +121,11 @@ test('empty recordings finalize with zero chunks without invented readings', asy
   assert.equal(await sendFor(s)(trip, randomUUID(), 'A'), s.tripId); assert.equal(s.chunks.size, 0);
   assert.deepEqual(JSON.parse(s.calls.find(c => c.url.endsWith('/finalize')).init.body), { chunk_count: 0, gps_count: 0, motion_count: 0 });
 });
-test('exact duplicate fixes are removed and conflicts, bad dates and excess counts fail before networking', async () => {
+test('exact duplicates are removed while bad dates and excess counts still fail before networking', async () => {
   const trip = recording(2), id = randomUUID(); trip.readings.push({ ...trip.readings[0] });
   assert.equal(JSON.parse(plans.planTripUpload(trip, id).createBody).expected_gps_count, 1);
   trip.readings[1].longitude = -81; const s = server(), send = sendFor(s);
-  for (const changed of [trip, { ...recording(1), end_time: iso(7200001) }, { ...recording(1), metadata: undefined }, { ...recording(1), start_time: '2026-02-30T12:00:00Z' }, { ...recording(1), motion_readings: Array(80001).fill({}) }]) await assert.rejects(send(changed, id, 'A'), e => e.kind === 'rejected');
+  for (const changed of [{ ...recording(1), end_time: iso(7200001) }, { ...recording(1), metadata: undefined }, { ...recording(1), start_time: '2026-02-30T12:00:00Z' }, { ...recording(1), motion_readings: Array(80001).fill({}) }]) await assert.rejects(send(changed, id, 'A'), e => e.kind === 'rejected');
   assert.equal(s.calls.length, 0);
 });
 test('legacy pending trips keep POST /trips and unknown versions never fall back silently', async () => {
@@ -179,4 +179,46 @@ test('a stalled response body also times out and HTTP failure reports its upload
   await assert.rejects(send(recording(1), randomUUID(), 'A'), error => error.code === 'upload_timeout');
   const s = server(); s.fail(400);
   await assert.rejects(sendFor(s)(recording(1), randomUUID(), 'A'), error => error.status === 400 && error.uploadStage === 'create');
+});
+
+test('conflicting motion groups recover as explicit coverage gaps without changing raw saved samples', async () => {
+  const trip = recording(5, 1000), original = structuredClone(trip), id = randomUUID();
+  trip.motion_readings.push({ ...trip.motion_readings[2], accel_x: 4 });
+  const raw = structuredClone(trip), plan = plans.planTripUpload(trip, id), input = JSON.parse(plan.createBody);
+  assert.equal(input.expected_motion_count, 4);
+  assert.deepEqual(input.metadata.timing_conflicts, { gps_readings: 0, motion_readings: 2 });
+  assert.deepEqual(input.metadata.motion_gaps, [{ start_time: iso(200), end_time: iso(600), reason: 'unknown' }]);
+  const sent = plan.bodies.flatMap(body => JSON.parse(body).motion_readings);
+  assert.equal(sent.some(row => row.recorded_at === iso(400)), false);
+  assert.deepEqual(trip, raw); assert.equal(trip.motion_readings.length, original.motion_readings.length + 1);
+  assert.match(plans.tripTimingWarning(trip), /2 motion readings.*excluded/);
+  const s = server(); s.lose('/chunks/0'); await assert.rejects(sendFor(s)(trip, id, 'A'));
+  assert.equal(await sendFor(s)(trip, id, 'A'), s.tripId);
+  assert.equal(s.calls.filter(call => call.url.endsWith('/chunks/0')).length, 1);
+});
+
+test('conflicting GPS groups are omitted and both adjacent fixes lose usable accuracy', () => {
+  const trip = recording(1, 1000);
+  trip.readings = [0, 200, 400, 600, 800].map(time => ({ ...trip.readings[0], recorded_at: iso(time) }));
+  trip.readings.push({ ...trip.readings[2], latitude: 44 });
+  const raw = structuredClone(trip), plan = plans.planTripUpload(trip, randomUUID()), input = JSON.parse(plan.createBody);
+  const sent = plan.bodies.flatMap(body => JSON.parse(body).readings);
+  assert.equal(sent.length, 4); assert.equal(sent[1].accuracy_m, null); assert.equal(sent[2].accuracy_m, null);
+  assert.equal(sent[0].accuracy_m, 5); assert.equal(sent[3].accuracy_m, 5);
+  assert.deepEqual(input.metadata.timing_conflicts, { gps_readings: 2, motion_readings: 0 }); assert.deepEqual(trip, raw);
+});
+
+test('all ambiguous motion and many adjacent conflicts produce bounded unavailable coverage', () => {
+  const trip = recording(0, 60000); trip.readings = [];
+  trip.motion_readings = Array.from({ length: 2000 }, (_, i) => ({ recorded_at: iso(Math.floor(i / 2) * 10), accel_x: i % 2, accel_y: 0, accel_z: 1, unit: 'g' }));
+  const plan = plans.planTripUpload(trip, randomUUID()), input = JSON.parse(plan.createBody);
+  assert.equal(plan.bodies.length, 0); assert.equal(input.expected_motion_count, 0);
+  assert.deepEqual(input.metadata.timing_conflicts, { gps_readings: 0, motion_readings: 2000 });
+  assert.deepEqual(input.metadata.motion_gaps, [{ start_time: trip.start_time, end_time: trip.end_time, reason: 'unknown' }]);
+});
+
+test('valid recordings add no timing audit or quality warning and keep deterministic resume bodies', () => {
+  const trip = recording(), id = randomUUID(), plan = plans.planTripUpload(trip, id);
+  assert.equal(JSON.parse(plan.createBody).metadata.timing_conflicts, undefined); assert.equal(plan.qualityWarning, null);
+  assert.equal(plans.tripTimingWarning(trip), null); assert.equal(plans.planTripUpload(structuredClone(trip), id).bodies.join(''), plan.bodies.join(''));
 });

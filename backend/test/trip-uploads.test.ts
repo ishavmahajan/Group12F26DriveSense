@@ -237,3 +237,37 @@ for (const minutes of [60, 120]) {
     assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.scoring_jobs WHERE trip_id=$1", [tripId])).rows[0].n, 1);
   });
 }
+
+test('mobile timing-conflict recovery persists audit counts, gaps and safe GPS coverage', async () => {
+  const clientId = randomUUID();
+  const recording = { upload_schema_version: 1 as const, start_time: start, end_time: at(1000),
+    metadata: { ...metadata, motion_unit: "g" as const, recording_mode: "foreground" as const },
+    readings: [0, 200, 400, 600, 800].map(time => ({ recorded_at: at(time), latitude: 43, longitude: -80, speed_mps: 12, accuracy_m: 5 })),
+    motion_readings: [0, 200, 400, 600, 800].map(time => ({ recorded_at: at(time), accel_x: 0, accel_y: 0, accel_z: 1, unit: "g" as const })),
+  };
+  recording.readings.push({ ...recording.readings[2], latitude: 44 });
+  recording.motion_readings.push({ ...recording.motion_readings[2], accel_x: 4 });
+  const original = structuredClone(recording);
+  const transport = (target: string, init: RequestInit, account: string) => {
+    const headers = new Headers(init.headers); headers.set("Authorization", `Bearer ${account}`);
+    return fetch(target, { ...init, headers });
+  };
+  const id = await createChunkedTripUploader(transport, url)(recording, clientId, driver);
+  const saved = (await db.query<any>("SELECT upload_metadata FROM public.trips WHERE trip_id=$1", [id])).rows[0].upload_metadata;
+  assert.deepEqual(saved.timing_conflicts, { gps_readings: 2, motion_readings: 2 });
+  assert.deepEqual(saved.motion_gaps, [{ start_time: at(200), end_time: at(600), reason: "unknown" }]);
+  const gps = (await db.query<any>("SELECT * FROM public.location_readings WHERE trip_id=$1 ORDER BY recorded_at", [id])).rows;
+  assert.equal(gps.length, 4); assert.equal(gps[1].accuracy_m, null); assert.equal(gps[2].accuracy_m, null);
+  assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.motion_readings WHERE trip_id=$1", [id])).rows[0].n, 4);
+  assert.deepEqual(recording, original);
+});
+
+test('timing audit metadata rejects invalid counts and preserves the legacy canonical shape when absent', () => {
+  const normal = session();
+  assert.equal(validateCreateUpload(normal).ok, true);
+  for (const timing_conflicts of [null, { gps_readings: -1, motion_readings: 2 }, { gps_readings: 0, motion_readings: 80001 }, { gps_readings: 0, motion_readings: 0 }]) {
+    assert.equal(validateCreateUpload({ ...normal, metadata: { ...normal.metadata, timing_conflicts } }).ok, false);
+  }
+  const good = validateCreateUpload({ ...normal, metadata: { ...normal.metadata, timing_conflicts: { gps_readings: 0, motion_readings: 2 } } });
+  assert.ok(good.ok); assert.deepEqual(good.value.metadata.timing_conflicts, { gps_readings: 0, motion_readings: 2 });
+});

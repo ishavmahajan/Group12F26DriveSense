@@ -37,6 +37,7 @@ export default function HomeScreen() {
     toggleRecording,
     saveStatus,
     saveError,
+    saveWarning,
     savePending,
     retrySave,
     motionCapturing,
@@ -225,12 +226,14 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
 
-            <TripSaveStatus status={saveStatus} onRetry={retrySave} errorMessage={saveError} />
+            <TripSaveStatus status={saveStatus} onRetry={retrySave} errorMessage={saveError} warningMessage={saveWarning} />
             <PendingTripsBanner
               pendingCount={pending.pendingCount}
               uploading={pending.uploading}
               lastResult={pending.lastResult}
               failureMessage={pending.failureMessage}
+              failureRetryable={pending.failureRetryable}
+              qualityMessage={pending.qualityMessage}
               retryScheduled={pending.retryScheduled}
               onUpload={pending.uploadPending}
               onSignIn={signInAgain}

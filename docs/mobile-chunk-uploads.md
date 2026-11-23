@@ -4,8 +4,8 @@ New stopped recordings carry `upload_schema_version: 1` in their locally stored
 JSON. Their complete motion stream is retained instead of thinning to 10,000
 readings. The supported backend limits are two hours, 10,000 GPS readings and
 80,000 motion readings. At the requested 10 Hz, one and two hours contain about
-36,000 and 72,000 motion readings. Oversize or conflicting data is retained
-locally and rejected for upload, rather than silently discarded to fit.
+36,000 and 72,000 motion readings. Oversize data is retained locally and rejected rather than silently thinned.
+Ambiguous timestamp groups use the explicit partial-coverage recovery below.
 
 ## Save and resume
 
@@ -38,8 +38,10 @@ failure, and no score POST is made by the uploader.
 
 Schema 1 freezes timestamp normalization and chunk boundaries. Each sensor is
 sorted by canonical millisecond UTC timestamp, identical duplicate rows are
-removed, and conflicting values at a timestamp are rejected. The raw saved
-recording is not modified by this canonicalization. Each request has at most
+removed. Conflicting groups are excluded from the wire stream and audited with
+unavailable coverage; the raw saved recording is not modified. Valid previously
+accepted schema-1 plans keep identical bodies and boundaries. The recovery changes
+only inputs the earlier planner rejected before creating a server upload. Each request has at most
 1,000 rows per sensor and at most 240 KiB of validated ASCII JSON, below the
 backend's 256 KiB limit. A trip may have zero chunks if both sensors are empty.
 
@@ -105,5 +107,39 @@ The initial Windows checks and short online phone upload/count verification
 passed. A later offline phone upload did not recover, and manual Retry did not
 confirm upload; Metro supplied no upload error after the network transition.
 The refresh classification and timeout gaps were reproduced and repaired while
-investigating, but the precise cause of that particular phone failure remains
-unconfirmed until the new on-screen reason or successful retry is observed.
+investigating. A later phone screenshot identified conflicting timestamps as the
+current blocker. Capture timestamp alignment and audited partial recovery below
+address that validation failure; the repaired phone rerun remains pending.
+
+
+## Sensor timing and recovery of older recordings
+
+The previous accelerometer capture stamped each callback with Date.now().
+Distinct native measurements delivered to JS in one batch could therefore share
+a timestamp. New capture keeps native measurement seconds and receipt time in
+the local recording. At stop, the minimum observed receipt-minus-native offset
+aligns measurements to wall time while retaining their measured intervals.
+This estimate cannot establish GPS synchronization accuracy or vehicle calibration;
+physical validation remains required. It never spreads a collision into synthetic
+one-millisecond steps. Native collisions or missing native clock data can still
+be ambiguous and use the same coverage recovery as older saved recordings.
+
+For each conflicting timestamp group, upload neither competing value. Count all
+excluded readings in optional validated metadata.timing_conflicts, expand motion
+unavailability from the surrounding reliable sample times, and coalesce overlapping
+gaps. For GPS conflicts, mark the adjacent retained fixes' accuracy unknown so
+usable distance/coverage cannot bridge the removed instant. No positions or
+acceleration values are invented. Raw SQLite payloads stay intact under the same
+account/UUID; counts/manifests describe the usable wire recording. The backend
+still rejects duplicate wire timestamps. It now preserves the optional conflict
+counts in existing JSON metadata, requiring a backend restart but no SQL migration.
+
+Home displays the counts and a partial-coverage notice for a recovered current
+or pending upload. Native clock batching, true clock collisions, missing clocks,
+raw-payload preservation, all-ambiguous coverage, GPS boundary invalidation,
+resumption and HTTP/SQL audit persistence are covered by regression tests. Normal
+one/two-hour fixtures retain all 36k/72k readings without adding an audit field.
+Sensor time describes when a reading happened; callback arrival describes delivery.
+
+References checked against Expo SDK 58 and the installed native implementation:
+https://docs.expo.dev/versions/v58.0.0/sdk/accelerometer/
