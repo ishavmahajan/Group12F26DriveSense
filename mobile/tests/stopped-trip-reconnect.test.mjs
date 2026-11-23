@@ -48,7 +48,7 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     addNetworkStateListener(fn) { networkListeners.add(fn); return { remove: () => networkListeners.delete(fn) }; },
   };
   const AppState = { get currentState() { return active; }, addEventListener(_, fn) { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; } };
-  const motion = { readings: [], getReadings: () => [], stopCapture() {}, async startCapture() {} };
+  const motion = { readings: [], getMetadata: () => ({}), getReadings: () => [], stopCapture() {}, async startCapture() {} };
   const { useTripSession } = load('hooks/use-trip-session', {
     react, 'expo-crypto': { randomUUID: () => `client-${++ids}` }, 'expo-network': network, 'react-native': { AppState },
     '@/auth/account-activity': { beginAccountActivity: () => () => {} },

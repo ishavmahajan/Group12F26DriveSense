@@ -9,6 +9,7 @@ import type { RequestHandler } from "express";
 import { createApp } from "../src/app";
 import { createTripUploadRepository } from "../src/repositories/trip-upload-repository";
 import type { TripRepository } from "../src/repositories/trip-repository";
+import { createChunkedTripUploader } from "../../mobile/src/services/chunked-trip-upload";
 import { timestamp, validateCreateUpload, validateChunk, chunkSequence } from "../src/validation/trip-upload-validation";
 
 const driver = "11111111-1111-4111-8111-111111111111";
@@ -199,25 +200,40 @@ test("service role can finalize while authenticated role cannot access staging",
   finally { await db.exec("RESET ROLE"); }
 });
 for (const minutes of [60, 120]) {
-  test(`${minutes}-minute fixture preserves all 10 Hz motion readings and GPS accuracy`, async () => {
-    const motionCount = minutes * 60 * 10;
-    const gpsCount = minutes * 60;
-    const input = session(gpsCount, motionCount, minutes * 60_000);
-    const id = await create(input);
-    for (let offset = 0; offset < motionCount; offset += 1000) {
-      const gpsOffset = offset / 10;
-      const payload = {
-        readings: Array.from({ length: Math.min(100, gpsCount - gpsOffset) }, (_, i) => ({ recorded_at: at((gpsOffset + i) * 1000), latitude: 43, longitude: -80, speed_mps: 12, accuracy_m: 5 })),
-        motion_readings: Array.from({ length: Math.min(1000, motionCount - offset) }, (_, i) => ({ recorded_at: at((offset + i) * 100), accel_x: 0.1, accel_y: 0, accel_z: 1, unit: "g" })),
-      };
-      assert.equal((await request(`/trip-uploads/${id}/chunks/${offset / 1000}`, "PUT", payload)).status, 201);
-    }
-    const response = await request(`/trip-uploads/${id}/finalize`, "POST", { chunk_count: Math.ceil(motionCount / 1000), gps_count: gpsCount, motion_count: motionCount });
-    assert.equal(response.status, 200);
-    const { trip_id } = await response.json() as { trip_id: string };
-    const actual = await db.query<{ n: number }>("SELECT count(*)::INTEGER AS n FROM public.motion_readings WHERE trip_id=$1", [trip_id]);
-    assert.equal(actual.rows[0].n, motionCount);
-    const savedMetadata = await db.query<{ upload_metadata: unknown }>("SELECT upload_metadata FROM public.trips WHERE trip_id=$1", [trip_id]);
-    assert.deepEqual(savedMetadata.rows[0].upload_metadata, metadata);
+  test(`${minutes}-minute mobile uploader preserves every reading across interrupted HTTP and SQL finalization`, async () => {
+    const motionCount = minutes * 60 * 10, gpsCount = minutes * 60;
+    const clientId = randomUUID();
+    const recording = {
+      upload_schema_version: 1 as const, start_time: start, end_time: at(minutes * 60_000),
+      readings: Array.from({ length: gpsCount }, (_, i) => ({ recorded_at: at(i * 1000), latitude: 43, longitude: -80, speed_mps: 12, accuracy_m: 5 })),
+      motion_readings: Array.from({ length: motionCount }, (_, i) => ({ recorded_at: at(i * 100), accel_x: 0.1, accel_y: 0, accel_z: 1, unit: "g" as const })),
+      metadata: { ...metadata, motion_unit: "g" as const, recording_mode: "foreground" as const },
+    };
+    let loseChunk = true, loseFinal = minutes === 120, firstChunkCalls = 0;
+    const transport = async (target: string, init: RequestInit, account: string) => {
+      assert.equal(account, driver);
+      if (typeof init.body === "string") assert.ok(Buffer.byteLength(init.body) < 256 * 1024);
+      const headers = new Headers(init.headers); headers.set("Authorization", `Bearer ${account}`);
+      const response = await fetch(target, { ...init, headers });
+      if (target.endsWith("/chunks/0")) {
+        firstChunkCalls++;
+        if (loseChunk) { loseChunk = false; assert.equal(response.status, 201); throw new Error("Lost committed chunk reply"); }
+      }
+      if (target.endsWith("/finalize") && loseFinal) { loseFinal = false; assert.equal(response.status, 200); throw new Error("Lost committed finalization reply"); }
+      return response;
+    };
+    await assert.rejects(createChunkedTripUploader(transport, url)(recording, clientId, driver));
+    assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.trips WHERE client_trip_id=$1", [clientId])).rows[0].n, 0);
+    let tripId: string;
+    if (minutes === 120) {
+      await assert.rejects(createChunkedTripUploader(transport, url)(recording, clientId, driver));
+      tripId = await createChunkedTripUploader(transport, url)(recording, clientId, driver);
+    } else tripId = await createChunkedTripUploader(transport, url)(recording, clientId, driver);
+    assert.equal(firstChunkCalls, 1, "fresh uploader skips the already committed chunk");
+    assert.equal(await createChunkedTripUploader(transport, url)(recording, clientId, driver), tripId);
+    assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.motion_readings WHERE trip_id=$1", [tripId])).rows[0].n, motionCount);
+    assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.location_readings WHERE trip_id=$1 AND accuracy_m=5", [tripId])).rows[0].n, gpsCount);
+    assert.deepEqual((await db.query<{upload_metadata:unknown}>("SELECT upload_metadata FROM public.trips WHERE trip_id=$1", [tripId])).rows[0].upload_metadata, metadata);
+    assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM public.scoring_jobs WHERE trip_id=$1", [tripId])).rows[0].n, 1);
   });
 }

@@ -23,8 +23,11 @@ export function createRecordedTripSaver(deps: Dependencies) {
     try {
       local = await deps.saveLocal(accountId, trip, clientTripId);
     } catch (error) {
-      // An upload can still succeed if this device's storage is unavailable.
+      // Legacy single-request saves can still succeed without local storage.
       deps.warn('Could not keep trip on the phone:', error);
+      // A chunk session must have a durable payload before reserving an ID on
+      // the server, so an app restart can recreate its exact upload plan.
+      if (trip.upload_schema_version === 1) throw error;
     }
 
     if (local) {
@@ -36,7 +39,7 @@ export function createRecordedTripSaver(deps: Dependencies) {
     }
     identities.set(key, clientTripId);
 
-    const serverTripId = await deps.upload(trip, clientTripId, accountId);
+    const serverTripId = await deps.upload(local?.payload ?? trip, clientTripId, accountId);
     if (local) {
       await deps.markSynced(accountId, clientTripId, serverTripId).catch((error) =>
         deps.warn('Could not mark the trip as synced on the phone:', error),
@@ -45,3 +48,4 @@ export function createRecordedTripSaver(deps: Dependencies) {
     return serverTripId;
   };
 }
+

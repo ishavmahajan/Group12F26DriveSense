@@ -1,0 +1,87 @@
+# Mobile chunk uploads — AB#92
+
+New stopped recordings carry `upload_schema_version: 1` in their locally stored
+JSON. Their complete motion stream is retained instead of thinning to 10,000
+readings. The supported backend limits are two hours, 10,000 GPS readings and
+80,000 motion readings. At the requested 10 Hz, one and two hours contain about
+36,000 and 72,000 motion readings. Oversize or conflicting data is retained
+locally and rejected for upload, rather than silently discarded to fit.
+
+## Save and resume
+
+1. Save the recording, metadata and client trip UUID in account-scoped SQLite.
+   New chunk uploads require successful local persistence before networking.
+2. Create/retrieve the upload with that UUID and an immutable manifest. Creation
+   is idempotent, so the upload ID need not be separately persisted on the phone.
+3. Read the server's accepted sequences and counts. Validate them against the
+   deterministic local plan, then send only missing chunks sequentially.
+4. Finalize with exact GPS, motion and chunk counts. Only a valid finalized
+   response marks the local trip synced. Finalization atomically creates one
+   completed server trip and one automatic scoring job.
+
+A restart recreates the same plan from SQLite and repeats creation/progress.
+Lost create, chunk and finalize replies are safe to recover this way. An accepted
+chunk is skipped; an already finalized upload returns its existing trip ID.
+Concurrent submissions of the same account/UUID/content share an operation.
+Changed content under an in-flight identity is rejected. The saver always uses
+the existing SQLite payload when a recording is already stored, even if its
+caller supplies different data on retry.
+
+Every request gets current authentication pinned to the recording's original
+account. A sign-in failure or account change stops the run. Individual requests
+have a 30-second timeout; the entire multi-chunk upload may take longer. Existing
+manual and bounded reconnect/retry controls remain responsible for restarting a
+failed operation. No fallback to the legacy endpoint is made after a chunk
+failure, and no score POST is made by the uploader.
+
+## Contract and compatibility
+
+Schema 1 freezes timestamp normalization and chunk boundaries. Each sensor is
+sorted by canonical millisecond UTC timestamp, identical duplicate rows are
+removed, and conflicting values at a timestamp are rejected. The raw saved
+recording is not modified by this canonicalization. Each request has at most
+1,000 rows per sensor and at most 240 KiB of validated ASCII JSON, below the
+backend's 256 KiB limit. A trip may have zero chunks if both sensors are empty.
+
+Existing unversioned pending recordings continue to use their original
+`POST /trips` path and UUID. They may already have been saved remotely before a
+lost response, so moving those identities into staging could conflict. Existing
+synced trips and already-thinned older recordings are not rewritten or recovered
+as though missing samples still existed. Unknown future upload versions fail
+explicitly. The web preview retains its supplied retry UUID too; it remains
+memory-only, while native storage uses SQLite. No local schema or backend
+migration is required for these payload fields.
+
+GPS capture now retains `accuracy_m`, using null when unavailable. Accelerometer
+coverage records requested 10 Hz, g units, observed foreground/background/mixed
+mode, initial availability, background/inactive intervals and gaps between
+samples longer than one second. Missing motion is not fabricated. These fields
+are quality evidence, not gravity correction or verified vehicle orientation;
+raw recordings can still receive an insufficient-data assessment under AB#86.
+
+## Verification and remaining device checks
+
+Automated tests cover full 60/120-minute payloads and deterministic byte/count
+bounds; PostgreSQL-backed HTTP tests run the actual mobile uploader, inject
+lost chunk/finalization replies, reconstruct the uploader and check stored
+sensor counts, accuracy, metadata, one trip and one scoring job. SQLite tests
+restore all 72,000 samples, metadata and the original UUID under a fresh saver.
+Authentication/response failures never mark a partial upload complete.
+
+Before completing AB#92, run on both target phone platforms:
+
+- Record/stop online; verify one History entry and later assessment.
+- Stop offline, reconnect and verify automatic upload without pressing Retry.
+- Interrupt a multi-chunk upload, close/reopen the app and resume it. Confirm
+  accepted chunks are retained and the final trip appears once.
+- Validate at least 60 minutes in a development build, including locked-screen
+  GPS and explicit unavailable motion intervals. Synthetic two-hour tests do not
+  prove native sensor continuity or crash recovery while a trip is still recording.
+- Confirm SQLite storage size/performance and real sensor counts/accuracy. Data
+  is persisted after stopping or normal unmount; active recordings are not yet
+  checkpointed continuously against an OS process kill.
+
+A supplied CSV with only time/position/speed is useful for GPS edge cases but
+cannot supply missing accuracy, accelerometer readings, timezone or calibration.
+Do not publish private route data as a repository fixture or infer a complete
+numeric score from that export alone.

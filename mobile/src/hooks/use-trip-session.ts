@@ -47,6 +47,7 @@ export function useTripSession() {
     stopCapture,
   } = useGpsCapture();
   const motion = useMotionCapture();
+  const getMotionMetadata = motion.getMetadata;
   const [permissionDenied, setPermissionDenied] = useState(false);
     const [backgroundAsked, setBackgroundAsked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,8 +70,8 @@ export function useTripSession() {
 
     const completedTrip = useMemo(
     () =>
-      buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings }),
-    [startedAt, endedAt, readings, motion.readings],
+      buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings, metadata: getMotionMetadata() }),
+    [startedAt, endedAt, readings, motion.readings, getMotionMetadata],
   );
 
   // Save each finished trip once. A trip is identified by its start time.
@@ -89,14 +90,14 @@ export function useTripSession() {
   // a trip stays with the account that recorded it.
   const accountId = useRecordingAccountId();
   // Retain an interrupted recording under its original owner when auth changes.
-  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId });
-  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId }; });
+  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, getMotionMetadata: motion.getMetadata, accountId });
+  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, getMotionMetadata: motion.getMetadata, accountId }; });
   useEffect(() => () => {
     const trip = snapshot.current;
     if (!trip.isRecording) return;
     const motionReadings = trip.getMotionReadings();
     const lastTimestamp = [...trip.readings, ...motionReadings].reduce((latest, r) => Math.max(latest, Date.parse(r.recorded_at)), Date.now());
-    const payload = buildTripPayload({ ...trip, motionReadings, endedAt: new Date(lastTimestamp).toISOString() });
+    const payload = buildTripPayload({ ...trip, motionReadings, metadata: trip.getMotionMetadata(), endedAt: new Date(lastTimestamp).toISOString() });
     if (payload) void saveLocalTrip(trip.accountId, payload).catch(() => console.warn('Could not retain interrupted trip.'));
   }, []);
   // Which account each stopped trip was first saved under, so Retry keeps it there
