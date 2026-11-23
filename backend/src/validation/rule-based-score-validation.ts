@@ -1,0 +1,59 @@
+import type { RuleBasedScore } from "../types/rule-based-score";
+import { scoreFormula } from "../scoring/rule-based-scoring-adapter";
+import { timestamp } from "./trip-upload-validation";
+
+const object = (value: unknown): value is Record<string, any> => value !== null && typeof value === "object" && !Array.isArray(value);
+const nonnegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const close = (a: number, b: number) => Math.abs(a - b) < 1e-8;
+export function isRuleBasedScore(value: unknown, tripId: string): value is RuleBasedScore {
+  if (!object(value) || value.source !== "rule_based" || typeof value.trip_id !== "string" ||
+    value.trip_id.toLowerCase() !== tripId.toLowerCase() || !timestamp(value.scored_at) || !object(value.details)) return false;
+  const d = value.details, c = d.coverage;
+  if (d.engine_version !== "drivesense-v1" || d.rule_version !== "rules-v1-proposed" ||
+    !["sufficient", "insufficient_data"].includes(d.status) || !Array.isArray(d.reasons) ||
+    new Set(d.reasons).size !== d.reasons.length || !Array.isArray(d.events) || d.events.length > 10000 || !object(c) || !object(d.deductions)) return false;
+  for (const key of ["trip_seconds", "distance_km", "gps_seconds", "moving_seconds", "motion_seconds", "known_limit_seconds", "gps_fraction"]) {
+    if (!nonnegative(c[key])) return false;
+  }
+  if (c.trip_seconds <= 0 || c.trip_seconds > 7200 || c.gps_seconds > c.trip_seconds + 1e-8 ||
+    c.moving_seconds > c.gps_seconds + 1e-8 || c.motion_seconds > c.moving_seconds + 1e-8 ||
+    c.known_limit_seconds > c.moving_seconds + 1e-8 || !close(c.gps_fraction, c.gps_seconds / c.trip_seconds)) return false;
+  for (const [key, numerator] of [["motion_fraction", "motion_seconds"], ["road_limit_fraction", "known_limit_seconds"]]) {
+    if (!c.moving_seconds ? c[key] !== null : !nonnegative(c[key]) || !close(c[key], c[numerator] / c.moving_seconds)) return false;
+  }
+  const required: string[] = [];
+  if (c.trip_seconds < 60) required.push("trip_too_short");
+  if (c.distance_km < 0.5) required.push("distance_too_short");
+  if (c.gps_fraction < 0.8) required.push("gps_coverage_low");
+  if (c.motion_fraction === null || c.motion_fraction < 0.8) required.push("motion_coverage_low");
+  if (c.road_limit_fraction === null || c.road_limit_fraction < 0.8) required.push("road_limit_coverage_low");
+  if (!required.every(reason => d.reasons.includes(reason)) ||
+    d.reasons.some((reason: unknown) => typeof reason !== "string" || (!required.includes(reason) && reason !== "motion_preparation_required"))) return false;
+  let acceleration = 0, braking = 0, speeding = 0;
+  const seen = new Set<string>();
+  for (const event of d.events) {
+    if (!object(event) || !timestamp(event.start_time) || !timestamp(event.end_time) || event.end_time < event.start_time) return false;
+    const key = `${event.type}:${event.start_time}:${event.end_time}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (event.position !== null && (!object(event.position) || !Number.isFinite(event.position.latitude) || Math.abs(event.position.latitude) > 90 ||
+      !Number.isFinite(event.position.longitude) || Math.abs(event.position.longitude) > 180)) return false;
+    if (event.type === "speeding") {
+      if (event.source !== "tomtom" || typeof event.road_id !== "string" || !event.road_id || !nonnegative(event.limit_kph) || event.limit_kph === 0 ||
+        !nonnegative(event.peak_speed_kph) || event.peak_speed_kph <= event.limit_kph + 5 || !nonnegative(event.speeding_seconds) || event.speeding_seconds < 5 ||
+        event.speeding_seconds > (Date.parse(event.end_time) - Date.parse(event.start_time)) / 1000 + 1e-8 || !event.position) return false;
+      speeding += event.speeding_seconds;
+    } else if (event.type === "harsh_acceleration" || event.type === "harsh_braking") {
+      if (!["confirmed", "uncertain"].includes(event.evidence) || !Array.isArray(event.reasons) ||
+        event.reasons.some((reason: unknown) => !["unverified_motion", "insufficient_gps", "conflicting_gps"].includes(String(reason))) ||
+        !Number.isFinite(event.peak_forward_mps2) || (event.type === "harsh_acceleration" ? event.peak_forward_mps2 < 3 : event.peak_forward_mps2 > -3.5) ||
+        (event.evidence === "confirmed" ? event.reasons.length !== 0 : event.reasons.length === 0)) return false;
+      if (event.evidence === "confirmed") { if (event.type === "harsh_acceleration") acceleration++; else braking++; }
+    } else return false;
+  }
+  if (speeding > c.known_limit_seconds + 1e-8) return false;
+  const formula = scoreFormula(c.distance_km, acceleration, braking, speeding);
+  if (!Object.entries(formula.deductions).every(([key, expected]) => nonnegative(d.deductions[key]) && close(d.deductions[key], expected))) return false;
+  if (d.status === "sufficient" ? d.reasons.length !== 0 || value.value !== formula.value : d.reasons.length === 0 || value.value !== null) return false;
+  return Buffer.byteLength(JSON.stringify(value)) <= 2 * 1024 * 1024;
+}

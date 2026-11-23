@@ -1,4 +1,5 @@
 import type { GpsReading, MotionReading } from "./trip";
+import type { RuleBasedScore } from "./rule-based-score";
 import type { UploadMetadata } from "./trip-upload";
 
 export type ScoringInput = {
@@ -10,11 +11,17 @@ export type ScoringInput = {
   upload_metadata?: UploadMetadata | null;
 };
 
-export type DrivingScore = {
+export type LegacyDrivingScore = {
   trip_id: string;
   value: number;
   source: "mock" | "external";
   scored_at: string;
+};
+
+export type DrivingScore = LegacyDrivingScore | RuleBasedScore;
+
+export type InsufficientScoreResponse = {
+  trip_id: string; scoring_status: "insufficient_data"; score: null; assessment: RuleBasedScore;
 };
 
 export interface ScoringAdapter {
@@ -25,7 +32,8 @@ export type ScoringStatus =
   | "pending"
   | "processing"
   | "completed"
-  | "failed";
+  | "failed"
+  | "insufficient_data";
 
 export type ScoringFailureCode =
   | "timeout"
@@ -36,7 +44,7 @@ export type ScoringFailureCode =
   | "storage_error"
   | "scoring_failed";
 
-export type TripScoreResponse =
+export type TripScoreResponse = InsufficientScoreResponse
   | {
       trip_id: string;
       scoring_status: "completed";
@@ -44,12 +52,12 @@ export type TripScoreResponse =
     }
   | {
       trip_id: string;
-      scoring_status: Exclude<ScoringStatus, "completed">;
+      scoring_status: Exclude<ScoringStatus, "completed" | "insufficient_data">;
       score: null;
       failure_code?: ScoringFailureCode;
     };
 
-export type ScoringSubmissionResult =
+export type ScoringSubmissionResult = InsufficientScoreResponse
   | {
       trip_id: string;
       scoring_status: "completed";
