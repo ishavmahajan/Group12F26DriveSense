@@ -18,7 +18,8 @@ export function validateScoringInput(
     return { ok: false, error: "Trip ID must be a UUID." };
   }
 
-  const result = validateTripPayload(record);
+  // Saved chunked trips can contain 80k readings; the legacy HTTP save keeps 10k.
+  const result = validateTripPayload(record, 80000);
 
   if (!result.ok) {
     return result;
@@ -46,6 +47,7 @@ export function validateScoringInput(
       end_time: result.trip.end_time,
       readings: result.trip.readings,
       motion_readings: result.trip.motion_readings,
+      upload_metadata: record.upload_metadata as ScoringInput["upload_metadata"],
     },
   };
 }

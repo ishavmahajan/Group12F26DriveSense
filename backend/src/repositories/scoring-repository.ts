@@ -56,7 +56,7 @@ export function createScoringRepository(
         };
       }
 
-      if (count > 10000) {
+      if (count > (table === "motion_readings" ? 80000 : 10000)) {
         return {
           data: null,
           error: { message: "Too many readings for scoring." },
@@ -84,7 +84,7 @@ export function createScoringRepository(
     async findInput(driverId, tripId) {
       const { data: trip, error } = await client
         .from("trips")
-        .select("trip_id, start_time, end_time")
+        .select("trip_id, start_time, end_time, upload_metadata")
         .eq("trip_id", tripId)
         .eq("driver_id", driverId)
         .not("end_time", "is", null)
@@ -97,7 +97,7 @@ export function createScoringRepository(
       const [gps, motion] = await Promise.all([
         loadReadings<GpsReading>(
           "location_readings",
-          "recorded_at, latitude, longitude, speed_mps",
+          "recorded_at, latitude, longitude, speed_mps, accuracy_m",
           tripId,
         ),
         loadReadings<MotionReading>(
@@ -121,6 +121,7 @@ export function createScoringRepository(
           end_time: trip.end_time,
           readings: gps.data ?? [],
           motion_readings: motion.data ?? [],
+          upload_metadata: trip.upload_metadata,
         },
         error: null,
       };

@@ -16,6 +16,7 @@ export type GpsReading = {
   latitude: number;
   longitude: number;
   speed_mps?: number | null;
+  accuracy_m?: number | null;
 };
 
 export type MotionReading = {
@@ -33,3 +34,4 @@ export type SaveTripInput = {
   motion_readings: MotionReading[];
   client_trip_id: string | null;
 };
+

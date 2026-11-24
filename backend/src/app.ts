@@ -1,5 +1,7 @@
 import express, { type RequestHandler } from "express";
 import { previewCors } from "./middleware/preview-cors";
+import type { TripUploadRepository } from "./repositories/trip-upload-repository";
+import { createTripUploadRouter } from "./routes/trip-uploads";
 import type { TripRepository } from "./repositories/trip-repository";
 import { createScoringRouter } from "./routes/scoring";
 import { createTripRouter } from "./routes/trips";
@@ -10,6 +12,7 @@ type AppOptions = {
   tripApiEnabled: boolean;
   tripRepository: TripRepository;
   authenticate: RequestHandler;
+  tripUploadRepository?: TripUploadRepository;
   scoringService?: ScoringService;
   scoringQueryService?: ScoringQueryService;
 };
@@ -17,7 +20,9 @@ type AppOptions = {
 export function createApp(options: AppOptions) {
   const app = express();
 
-  app.use(express.json({ limit: "2mb" }));
+  if (options.tripApiEnabled) {
+    app.use("/trip-uploads", previewCors, createTripUploadRouter(options.tripUploadRepository, options.authenticate));
+  }
 
   app.get("/health", (_req, res) => {
     res.json({ message: "Backend is working!" });

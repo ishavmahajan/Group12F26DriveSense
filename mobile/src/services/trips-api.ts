@@ -5,8 +5,8 @@ import type { CompletedTrip, TripScore } from '@/types/trip';
 
 // Asks the backend for the driver's completed trips. The backend returns them
 // newest first, so the order is kept as-is.
-export async function fetchCompletedTrips(signal?: AbortSignal): Promise<CompletedTrip[]> {
-  const response = await authenticatedFetch(`${API_BASE_URL}/trips`, { signal });
+export async function fetchCompletedTrips(signal?: AbortSignal, accountId?: string): Promise<CompletedTrip[]> {
+  const response = await authenticatedFetch(`${API_BASE_URL}/trips`, { signal }, accountId);
 
   if (!response.ok) {
     throw new Error(`Loading trips failed with status ${response.status}`);
@@ -31,8 +31,8 @@ export class TripNotFoundError extends Error {
 }
 
 // Asks the backend for one completed trip, for the trip details screen.
-export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal): Promise<CompletedTrip> {
-  const response = await authenticatedFetch(`${API_BASE_URL}/trips/${encodeURIComponent(tripId)}`, { signal });
+export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal, accountId?: string): Promise<CompletedTrip> {
+  const response = await authenticatedFetch(`${API_BASE_URL}/trips/${encodeURIComponent(tripId)}`, { signal }, accountId);
 
   // 400 means the ID isn't a valid trip ID, so there's no such trip either
   if (response.status === 404 || response.status === 400) {
@@ -45,7 +45,7 @@ export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal): 
   const body: unknown = await response.json();
   const trip = (body as { trip?: unknown } | null)?.trip;
 
-  if (!isCompletedTrip(trip)) {
+  if (!isCompletedTrip(trip) || trip.trip_id.toLowerCase() !== tripId.toLowerCase()) {
     throw new Error('The backend sent the trip in an unexpected format');
   }
 
