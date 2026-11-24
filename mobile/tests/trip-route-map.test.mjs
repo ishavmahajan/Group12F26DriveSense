@@ -6,7 +6,7 @@ import ts from 'typescript';
 const source = readFileSync(new URL('../src/utils/trip-route-map.ts', import.meta.url), 'utf8')
   .replace("import type { GpsReading } from '@/types/trip';", '');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { buildTripRouteMap } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { buildTripRouteMap, filterReadingsByMinimumDistance } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 const recordedAt = (second) => `2026-11-22T15:00:${String(second).padStart(2, '0')}Z`;
 
@@ -39,4 +39,18 @@ test('high-speed phone samples are marked while missing speeds are safe', () => 
 
 test('empty recordings produce an explicit empty map', () => {
   assert.deepEqual(buildTripRouteMap([]), { points: [], highSpeed: [] });
+});
+
+test('route coordinates are kept only after moving at least 50 metres', () => {
+  const readings = [
+    { recorded_at: recordedAt(0), latitude: 43.6532, longitude: -79.3832 },
+    { recorded_at: recordedAt(1), latitude: 43.6533, longitude: -79.3832 },
+    { recorded_at: recordedAt(2), latitude: 43.6538, longitude: -79.3832 },
+    { recorded_at: recordedAt(3), latitude: 43.6540, longitude: -79.3832 },
+  ];
+
+  assert.deepEqual(
+    filterReadingsByMinimumDistance(readings, 50).map((reading) => reading.recorded_at),
+    [recordedAt(0), recordedAt(2)],
+  );
 });
