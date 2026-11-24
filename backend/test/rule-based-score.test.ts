@@ -316,3 +316,18 @@ test("wrong-owner completion cannot alter another driver's pending trip", async 
   assert.ok(result.error);
   assert.equal((await db.query<any>("SELECT scoring_status FROM public.trips WHERE trip_id=$1", [data.trip_id])).rows[0].scoring_status, "processing");
 });
+
+
+test("event ordering uses elapsed time across timezone offsets and rejects sub-duration motion", async () => {
+  const score = await calculate();
+  const event = { type: "harsh_acceleration", evidence: "uncertain", reasons: ["unverified_motion"],
+    peak_forward_mps2: 4, position: null,
+    start_time: "2026-11-22T12:00:10+01:00", end_time: "2026-11-22T11:00:11Z" };
+  score.details.events = [event as any];
+  assert.equal(isRuleBasedScore(score, score.trip_id), true);
+  event.start_time = "2026-11-22T11:00:10Z";
+  event.end_time = "2026-11-22T12:00:09+01:00";
+  assert.equal(isRuleBasedScore(score, score.trip_id), false);
+  event.end_time = "2026-11-22T11:00:10.499Z";
+  assert.equal(isRuleBasedScore(score, score.trip_id), false);
+});

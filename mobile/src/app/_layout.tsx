@@ -22,7 +22,9 @@ export default function TabLayout() {
 function AuthRoutes() {
   const { session, loading } = useAuth();
   if (loading) return <ActivityIndicator accessibilityLabel="Restoring session" style={{ flex: 1 }} />;
-  return <Stack screenOptions={{ headerShown: false }}>
+  // Reset screen-local data and subscriptions when account identity changes.
+  // Refreshing the same account's token keeps the navigation tree mounted.
+  return <Stack key={session?.user.id ?? 'signed-out'} screenOptions={{ headerShown: false }}>
     <Stack.Protected guard={!!session}>
       <Stack.Screen name="(signed-in)" />
     </Stack.Protected>
@@ -31,4 +33,5 @@ function AuthRoutes() {
     </Stack.Protected>
   </Stack>;
 }
+
 

@@ -27,8 +27,6 @@ export function createApp(options: AppOptions) {
     app.use("/trip-uploads", previewCors, createTripUploadRouter(options.tripUploadRepository, options.authenticate));
   }
 
-  app.use(express.json({ limit: "2mb" }));
-
   app.get("/health", (_req, res) => {
     res.json({ message: "Backend is working!" });
   });

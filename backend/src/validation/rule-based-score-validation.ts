@@ -32,7 +32,7 @@ export function isRuleBasedScore(value: unknown, tripId: string): value is RuleB
   let acceleration = 0, braking = 0, speeding = 0;
   const seen = new Set<string>();
   for (const event of d.events) {
-    if (!object(event) || !timestamp(event.start_time) || !timestamp(event.end_time) || event.end_time < event.start_time) return false;
+    if (!object(event) || !timestamp(event.start_time) || !timestamp(event.end_time) || Date.parse(event.end_time) < Date.parse(event.start_time)) return false;
     const key = `${event.type}:${event.start_time}:${event.end_time}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -44,7 +44,8 @@ export function isRuleBasedScore(value: unknown, tripId: string): value is RuleB
         event.speeding_seconds > (Date.parse(event.end_time) - Date.parse(event.start_time)) / 1000 + 1e-8 || !event.position) return false;
       speeding += event.speeding_seconds;
     } else if (event.type === "harsh_acceleration" || event.type === "harsh_braking") {
-      if (!["confirmed", "uncertain"].includes(event.evidence) || !Array.isArray(event.reasons) ||
+      if ((Date.parse(event.end_time) - Date.parse(event.start_time)) / 1000 < 0.5 ||
+        !["confirmed", "uncertain"].includes(event.evidence) || !Array.isArray(event.reasons) ||
         event.reasons.some((reason: unknown) => !["unverified_motion", "insufficient_gps", "conflicting_gps"].includes(String(reason))) ||
         !Number.isFinite(event.peak_forward_mps2) || (event.type === "harsh_acceleration" ? event.peak_forward_mps2 < 3 : event.peak_forward_mps2 > -3.5) ||
         (event.evidence === "confirmed" ? event.reasons.length !== 0 : event.reasons.length === 0)) return false;
