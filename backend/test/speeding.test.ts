@@ -273,3 +273,48 @@ test("five-second GPS intervals qualify; longer intervals are unavailable", () =
   assert.equal(result.events.length, 0);
   assert.equal(result.coverage.known_limit_seconds, 0);
 });
+
+test("a seam cannot upgrade an earlier uncertain match to known", async () => {
+  const rows = gps(251);
+  let offset = 0, call = 0;
+  const result = await provider(async (_url, options) => {
+    const length = JSON.parse(String(options?.body)).points.length;
+    const selected = rows.slice(offset, offset + length);
+    offset += length - 1;
+    return response(selected, data => {
+      if (++call === 1) data.projectedPoints.at(-1).properties.snapResult = "OffRoad";
+    });
+  }).lookup(rows);
+  unknown(result[249], "uncertain_match");
+  assert.equal(result[248].status, "known");
+  assert.equal(result[250].status, "known");
+});
+
+test("provider deadline bounds an abort-ignoring fetch and ignores its late response", async () => {
+  const rows = gps(501);
+  let resolve!: (response: Response) => void;
+  let signal: AbortSignal | null | undefined, calls = 0;
+  const result = await provider(async (_url, options) => {
+    calls++; signal = options?.signal;
+    return new Promise<Response>(done => { resolve = done; });
+  }, { timeoutMs: 10 }).lookup(rows);
+  assert.equal(calls, 1);
+  assert.equal(signal?.aborted, true);
+  result.forEach(row => unknown(row, "timeout"));
+  resolve(response(rows.slice(0, 250)));
+  await new Promise(done => setTimeout(done, 0));
+  result.forEach(row => unknown(row, "timeout"));
+});
+
+test("provider deadline also bounds a stalled body and stalled error-body cleanup", async () => {
+  for (const status of [200, 503]) {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull() { return new Promise(() => {}); },
+      cancel() { cancelled = true; return new Promise(() => {}); },
+    });
+    const result = await provider(async () => new Response(body, { status }), { timeoutMs: 10 }).lookup(gps());
+    result.forEach(row => unknown(row, status === 200 ? "timeout" : "unavailable"));
+    assert.equal(cancelled, true);
+  }
+});

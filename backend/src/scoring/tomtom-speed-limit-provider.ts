@@ -35,9 +35,11 @@ function parseResponse(data: unknown, rows: GpsReading[], fetched: string, confi
   });
 }
 
-async function boundedJson(response: Response): Promise<unknown> {
+async function boundedJson(response: Response, signal: AbortSignal): Promise<unknown> {
   if (!response.body) throw new Error("Missing body");
   const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener("abort", cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let length = 0;
   try {
@@ -49,7 +51,7 @@ async function boundedJson(response: Response): Promise<unknown> {
       chunks.push(chunk.value);
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } finally { await reader.cancel().catch(() => {}); }
+  } finally { signal.removeEventListener("abort", cancel); cancel(); }
 }
 
 export function createTomTomSpeedLimitProvider(options: {
@@ -89,6 +91,7 @@ export function createTomTomSpeedLimitProvider(options: {
         batch.push(index);
       }
       finish();
+      const seen = new Set<number>();
       let requests = 0;
       let stopped: UnknownLimitReason | null = null;
       for (const indices of batches) {
@@ -104,28 +107,45 @@ export function createTomTomSpeedLimitProvider(options: {
             url.searchParams.set("vehicleType", "PassengerCar");
             url.searchParams.set("measurementSystem", "metric");
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const deadline = new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => { controller.abort(); reject(new Error("Timeout")); }, timeoutMs);
+            });
             try {
-              const response = await fetcher(url, { method: "POST", redirect: "error", signal: controller.signal,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ points: points.map(row => ({ type: "Feature",
-                  geometry: { type: "Point", coordinates: [row.longitude, row.latitude] },
-                  properties: { timestamp: row.recorded_at } })) }) });
-              if (!response.ok) {
-                await response.body?.cancel();
-                reason = response.status === 429 ? "rate_limited" : "unavailable";
-                stopped = reason;
-              } else {
-                let parsed: RoadLimit[];
-                try { parsed = parseResponse(await boundedJson(response), points, new Date(now()).toISOString(), confidence); }
-                catch { if (controller.signal.aborted) throw new Error("Timeout"); parsed = points.map(row => unknownLimit(row, fetched, "invalid_response")); }
+              // Bound headers and body even when a transport ignores AbortSignal.
+              // Only the winning operation may publish results below.
+              const operation = (async (): Promise<{ parsed: RoadLimit[] } | { reason: UnknownLimitReason }> => {
+                const response = await fetcher(url, { method: "POST", redirect: "error", signal: controller.signal,
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ points: points.map(row => ({ type: "Feature",
+                    geometry: { type: "Point", coordinates: [row.longitude, row.latitude] },
+                    properties: { timestamp: row.recorded_at } })) }) });
+                if (controller.signal.aborted) { void response.body?.cancel().catch(() => {}); throw new Error("Timeout"); }
+                if (!response.ok) {
+                  void response.body?.cancel().catch(() => {});
+                  return { reason: response.status === 429 ? "rate_limited" : "unavailable" };
+                }
+                try {
+                  const body = await boundedJson(response, controller.signal);
+                  if (controller.signal.aborted) throw new Error("Timeout");
+                  return { parsed: parseResponse(body, points, new Date(now()).toISOString(), confidence) };
+                } catch {
+                  if (controller.signal.aborted) throw new Error("Timeout");
+                  return { parsed: points.map(row => unknownLimit(row, fetched, "invalid_response")) };
+                }
+              })();
+              const outcome = await Promise.race([operation, deadline]);
+              if ("reason" in outcome) { reason = outcome.reason; stopped = reason; }
+              else {
                 indices.forEach((index, offset) => {
-                  const current = result[index];
-                  const next = parsed[offset];
-                  // Overlap disagreements are unknown, rather than choosing a road.
-                  if (current.status === "known" && (next.status !== "known" || current.road_id !== next.road_id || current.limit_kph !== next.limit_kph)) {
+                  const current = result[index], next = outcome.parsed[offset];
+                  // Both observations must agree at an overlap. Unknown evidence
+                  // must not become known just because the later batch matches.
+                  if (seen.has(index) && (current.status !== "known" || next.status !== "known" ||
+                    current.road_id !== next.road_id || current.limit_kph !== next.limit_kph)) {
                     result[index] = unknownLimit(rows[index], fetched, "uncertain_match");
                   } else result[index] = next;
+                  seen.add(index);
                 });
                 continue;
               }
@@ -133,7 +153,7 @@ export function createTomTomSpeedLimitProvider(options: {
             finally { clearTimeout(timer); }
           }
         }
-        indices.forEach(index => { result[index] = unknownLimit(rows[index], fetched, reason); });
+        indices.forEach(index => { result[index] = unknownLimit(rows[index], fetched, reason); seen.add(index); });
       }
       return result;
     },
