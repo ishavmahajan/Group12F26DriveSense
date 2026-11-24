@@ -1,6 +1,6 @@
 import { authenticatedFetch } from './api-client';
 import { API_BASE_URL } from '@/config/api';
-import type { CompletedTrip } from '@/types/trip';
+import type { CompletedTrip, RouteReading } from '@/types/trip';
 
 // Asks the backend for the driver's completed trips. The backend returns them
 // newest first, so the order is kept as-is.
@@ -48,7 +48,17 @@ export async function fetchCompletedTrip(tripId: string, signal?: AbortSignal, a
     throw new Error('The backend sent the trip in an unexpected format');
   }
 
-  return trip;
+  const { location_readings, ...summary } = trip;
+  return Array.isArray(location_readings)
+    ? { ...summary, location_readings: location_readings.filter(isRouteReading) }
+    : summary;
+}
+
+function isRouteReading(value: unknown): value is RouteReading {
+  if (!value || typeof value !== 'object') return false;
+  const { latitude, longitude } = value as Partial<RouteReading>;
+  return typeof latitude === 'number' && Math.abs(latitude) <= 90 &&
+    typeof longitude === 'number' && Math.abs(longitude) <= 180;
 }
 
 function isCompletedTrip(value: unknown): value is CompletedTrip {
