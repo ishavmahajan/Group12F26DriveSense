@@ -32,7 +32,7 @@ export function createTripRouter(
       return;
     }
 
-    const { data, error } = await repository.findCompleted(driverId, tripId);
+    const { data, error } = await repository.findCompleted(driverId, tripId, true);
 
     if (error) {
       console.error("Trip retrieval failed.");
