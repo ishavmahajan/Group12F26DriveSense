@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useAuth } from '@/auth/auth-provider';
 import { fetchCompletedTrips } from '@/services/trips-api';
 import type { CompletedTrip } from '@/types/trip';
 
@@ -12,9 +13,10 @@ type TripsResult = { ok: true; trips: CompletedTrip[] } | { ok: false };
 // - `refresh` keeps the current trips on screen while it loads (pull-to-refresh).
 //   If it fails, the old trips stay and `status` becomes 'error'.
 export function useCompletedTrips() {
-  const [trips, setTrips] = useState<CompletedTrip[]>([]);
-  const [status, setStatus] = useState<CompletedTripsStatus>('loading');
-  const [refreshing, setRefreshing] = useState(false);
+  const { session } = useAuth();
+  const accountId = session?.user.id ?? '';
+  const [snapshot, setSnapshot] = useState<{ key: string; trips: CompletedTrip[]; status: CompletedTripsStatus; refreshing: boolean }>(
+    () => ({ key: accountId, trips: [], status: 'loading', refreshing: false }));
   // The request in flight, so a newer request or closing the screen can cancel it
   const requestRef = useRef<AbortController | null>(null);
 
@@ -26,38 +28,34 @@ export function useCompletedTrips() {
     requestRef.current = controller;
 
     try {
-      const loaded = await fetchCompletedTrips(controller.signal);
+      if (!accountId) return { ok: false };
+      const loaded = await fetchCompletedTrips(controller.signal, accountId);
       return controller.signal.aborted ? null : { ok: true, trips: loaded };
-    } catch (error) {
+    } catch {
       if (controller.signal.aborted) return null;
-      console.warn('Could not load trips:', error);
+      console.warn('Could not load trips.');
       return { ok: false };
     }
-  }, []);
+  }, [accountId]);
 
   const apply = useCallback((result: TripsResult | null) => {
     if (!result) return;
-    if (result.ok) {
-      setTrips(result.trips);
-      setStatus('success');
-    } else {
-      setStatus('error');
-    }
-    setRefreshing(false);
-  }, []);
+    setSnapshot(old => ({ key: accountId,
+      trips: result.ok ? result.trips : old.key === accountId ? old.trips : [],
+      status: result.ok ? 'success' : 'error', refreshing: false }));
+  }, [accountId]);
 
   const reload = useCallback(async () => {
-    setStatus('loading');
+    setSnapshot({ key: accountId, trips: [], status: 'loading', refreshing: false });
     apply(await request());
-  }, [apply, request]);
+  }, [accountId, apply, request]);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
+    setSnapshot(old => old.key === accountId ? { ...old, refreshing: true } :
+      { key: accountId, trips: [], status: 'loading', refreshing: true });
     apply(await request());
-  }, [apply, request]);
+  }, [accountId, apply, request]);
 
-  // Like refresh, but without the pull-to-refresh spinner. Used when the
-  // screen comes back into focus, so newly uploaded trips appear.
   const refreshQuietly = useCallback(async () => {
     apply(await request());
   }, [apply, request]);
@@ -68,5 +66,7 @@ export function useCompletedTrips() {
     return () => requestRef.current?.abort();
   }, [apply, request]);
 
-  return { trips, status, refreshing, reload, refresh, refreshQuietly };
+  const visible = snapshot.key === accountId ? snapshot : { trips: [], status: 'loading' as const, refreshing: false };
+  return { ...visible, reload, refresh, refreshQuietly };
 }
+

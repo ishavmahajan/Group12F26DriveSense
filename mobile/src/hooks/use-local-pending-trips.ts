@@ -8,7 +8,7 @@ import type { LocalTripSummary } from '@/types/local-trip';
 // Reloads every time the screen comes into focus, so a trip stopped on Home
 // shows up when you switch to History. `reload` is for pull-to-refresh.
 export function useLocalPendingTrips(accountId: string) {
-  const [pendingTrips, setPendingTrips] = useState<LocalTripSummary[]>([]);
+  const [snapshot, setSnapshot] = useState<{ accountId: string; trips: LocalTripSummary[] }>(() => ({ accountId, trips: [] }));
 
   const load = useCallback(
     () =>
@@ -23,17 +23,19 @@ export function useLocalPendingTrips(accountId: string) {
     useCallback(() => {
       let active = true;
       load().then((trips) => {
-        if (active) setPendingTrips(trips);
+        if (active) setSnapshot({ accountId, trips });
       });
       return () => {
         active = false;
       };
-    }, [load]),
+    }, [accountId, load]),
   );
 
   const reload = useCallback(async () => {
-    setPendingTrips(await load());
-  }, [load]);
+    const trips = await load();
+    setSnapshot(old => old.accountId === accountId ? { accountId, trips } : old);
+  }, [accountId, load]);
 
-  return { pendingTrips, reload };
+  return { pendingTrips: snapshot.accountId === accountId ? snapshot.trips : [], reload };
 }
+
