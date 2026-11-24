@@ -151,3 +151,40 @@ test("invalid requests are rejected before database writes", async () => {
   assert.equal(response.status, 400);
   assert.equal(saves.length, count);
 });
+
+
+
+test("legacy saves authenticate before parsing malformed or oversized bodies", async () => {
+  for (const body of ["{private-payload", '"' + "x".repeat(2 * 1024 * 1024) + '"']) {
+    const response = await fetch(baseUrl + "/trips", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: "A valid access token is required." });
+  }
+});
+
+test("legacy parser failures return bounded JSON without echoing request data", async () => {
+  const before = saves.length;
+  for (const [body, status] of [["{private-payload", 400], ['"' + "x".repeat(2 * 1024 * 1024) + '"', 413]] as const) {
+    const response = await fetch(baseUrl + "/trips", { method: "POST", headers: {
+      Authorization: "Bearer driver-a", "Content-Type": "application/json" }, body });
+    assert.equal(response.status, status);
+    const result = await response.json();
+    assert.equal(typeof result.error, "string");
+    assert.equal(JSON.stringify(result).includes("private-payload"), false);
+    assert.ok(JSON.stringify(result).length < 200);
+  }
+  assert.equal(saves.length, before);
+});
+
+test("unexpected repository read errors return safe JSON rather than an Express stack", async t => {
+  const broken = createApp({ tripApiEnabled: true, authenticate, tripRepository: {
+    ...repository, async listCompleted() { throw new Error("private-db-connection"); },
+  } });
+  const listener = broken.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => listener.once("listening", resolve));
+  t.after(() => new Promise<void>(resolve => { listener.closeAllConnections(); listener.close(() => resolve()); }));
+  const port = (listener.address() as AddressInfo).port;
+  const response = await fetch(`http://127.0.0.1:${port}/trips`, { headers: { Authorization: "Bearer driver-a" } });
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: "Could not process the trip request." });
+});
