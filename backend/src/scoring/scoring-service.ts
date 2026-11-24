@@ -177,7 +177,8 @@ export function createScoringService(
 
       const score = await adapter.score(validation.trip);
 
-      if (!isValidScore(score, tripId)) {
+      if (!isValidScore(score, tripId) || (requiredRuleVersion &&
+        (score.source !== "rule_based" || score.details.rule_version !== requiredRuleVersion))) {
         throw new ScoringError(
           503,
           "The scoring service returned an invalid result.",
