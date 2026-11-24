@@ -7,6 +7,7 @@ export type CompletedTrip = {
   start_time: string;
   end_time: string;
   scoring_status: string;
+  location_readings?: Pick<GpsReading, "latitude" | "longitude">[];
   scoring_failure_code?: ScoringFailureCode | null;
 };
 
