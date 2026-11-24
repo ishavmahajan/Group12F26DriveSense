@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { TripRoutePreview } from '@/components/trip-route-preview';
 import { HistoryLoading, HistoryMessage } from '@/components/history-state';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrip } from '@/hooks/use-completed-trip';
@@ -82,6 +83,7 @@ function TripDetails({ trip }: { trip: CompletedTrip }) {
           </View>
         ))}
       </View>
+      <TripRoutePreview readings={trip.location_readings ?? []} />
     </ScrollView>
   );
 }
