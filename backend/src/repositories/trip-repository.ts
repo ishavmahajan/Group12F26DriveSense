@@ -8,7 +8,7 @@ type DatabaseResult<T> = {
 
 export type TripRepository = {
   listCompleted(driverId: string): Promise<DatabaseResult<CompletedTrip[]>>;
-  findCompleted(driverId: string, tripId: string): Promise<DatabaseResult<CompletedTrip>>;
+  findCompleted(driverId: string, tripId: string, includeRoute?: boolean): Promise<DatabaseResult<CompletedTrip>>;
   save(driverId: string, trip: SaveTripInput): Promise<DatabaseResult<string>>;
 };
 
@@ -27,12 +27,17 @@ export function createTripRepository(client: SupabaseClient): TripRepository {
         .order("start_time", { ascending: false });
     },
 
-    async findCompleted(driverId, tripId) {
-      return client
-        .from("trips")
-        .select(`${COMPLETED_TRIP_COLUMNS}, location_readings(latitude, longitude)`)
-        .order("recorded_at", { referencedTable: "location_readings", ascending: true })
-        .limit(300, { referencedTable: "location_readings" })
+    async findCompleted(driverId, tripId, includeRoute = false) {
+      const columns = includeRoute
+        ? `${COMPLETED_TRIP_COLUMNS}, location_readings(latitude, longitude)`
+        : COMPLETED_TRIP_COLUMNS;
+      const query = client.from("trips").select(columns);
+      if (includeRoute) {
+        query
+          .order("recorded_at", { referencedTable: "location_readings", ascending: true })
+          .limit(300, { referencedTable: "location_readings" });
+      }
+      return query
         .eq("trip_id", tripId)
         .eq("driver_id", driverId)
         .not("end_time", "is", null)
