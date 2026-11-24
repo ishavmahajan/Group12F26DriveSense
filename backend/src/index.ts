@@ -3,6 +3,7 @@ import { createApp } from "./app";
 import { createScoringAttemptRepository } from "./repositories/scoring-attempt-repository";
 import { createScoringRepository } from "./repositories/scoring-repository";
 import { createTripRepository } from "./repositories/trip-repository";
+import { createTripUploadRepository } from "./repositories/trip-upload-repository";
 import { requireAuth } from "./require-auth";
 import { createMockScoringAdapter } from "./scoring/mock-scoring-adapter";
 import { createRetryingScoringAdapter } from "./scoring/retrying-scoring-adapter";
@@ -44,6 +45,7 @@ const app = createApp({
     process.env.ENABLE_DEV_TRIP_API === "true",
   tripRepository,
   authenticate: requireAuth,
+  tripUploadRepository: createTripUploadRepository(supabaseAdmin),
   scoringService,
   scoringQueryService,
 });

@@ -3,7 +3,7 @@ import type { CompletedTrip, SaveTripInput } from "../types/trip";
 
 type DatabaseResult<T> = {
   data: T | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 };
 
 export type TripRepository = {
@@ -49,3 +49,4 @@ export function createTripRepository(client: SupabaseClient): TripRepository {
     },
   };
 }
+

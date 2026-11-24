@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from "express";
+import express, { Router, type ErrorRequestHandler, type RequestHandler } from "express";
 import type { TripRepository } from "../repositories/trip-repository";
 import { isTripId, validateTripPayload } from "../validation/trip-validation";
 
@@ -8,13 +8,14 @@ export function createTripRouter(
 ): Router {
   const router = Router();
   router.use(authenticate);
+  router.use(express.json({ limit: "2mb" }));
 
   router.get("/", async (_req, res) => {
     const driverId: string = res.locals.userId;
     const { data, error } = await repository.listCompleted(driverId);
 
     if (error) {
-      console.error("Trip retrieval failed:", error.message);
+      console.error("Trip retrieval failed.");
       res.status(500).json({ error: "Could not retrieve trips." });
       return;
     }
@@ -34,7 +35,7 @@ export function createTripRouter(
     const { data, error } = await repository.findCompleted(driverId, tripId);
 
     if (error) {
-      console.error("Trip retrieval failed:", error.message);
+      console.error("Trip retrieval failed.");
       res.status(500).json({ error: "Could not retrieve trip." });
       return;
     }
@@ -60,7 +61,11 @@ export function createTripRouter(
       const { data, error } = await repository.save(driverId, result.trip);
 
       if (error) {
-        console.error("Trip save failed:", error.message);
+        if (error.code === "PT409") {
+          res.status(409).json({ error: "This recording uses chunked upload.", code: "upload_conflict" });
+          return;
+        }
+        console.error("Trip save failed.");
         res.status(500).json({ error: "Could not save the trip." });
         return;
       }
@@ -75,5 +80,15 @@ export function createTripRouter(
     }
   });
 
+  const errors: ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) { next(error); return; }
+    const status = error?.type === "entity.too.large" ? 413 :
+      error?.type === "entity.parse.failed" ? 400 : error?.type === "encoding.unsupported" ? 415 : 500;
+    if (status === 500) console.error("Unexpected error while handling a trip request.");
+    res.status(status).json({ error: status === 413 ? "Trip request exceeds 2 MiB." :
+      status === 400 || status === 415 ? "Invalid trip JSON or encoding." : "Could not process the trip request." });
+  };
+  router.use(errors);
   return router;
 }
+
