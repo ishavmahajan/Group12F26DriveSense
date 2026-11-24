@@ -30,7 +30,9 @@ export function createTripRepository(client: SupabaseClient): TripRepository {
     async findCompleted(driverId, tripId) {
       return client
         .from("trips")
-        .select(COMPLETED_TRIP_COLUMNS)
+        .select(`${COMPLETED_TRIP_COLUMNS}, location_readings(latitude, longitude)`)
+        .order("recorded_at", { referencedTable: "location_readings", ascending: true })
+        .limit(300, { referencedTable: "location_readings" })
         .eq("trip_id", tripId)
         .eq("driver_id", driverId)
         .not("end_time", "is", null)
