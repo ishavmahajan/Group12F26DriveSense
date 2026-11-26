@@ -1,5 +1,12 @@
 import type { ScoringInput } from "../types/scoring";
 import { isTripId, validateTripPayload } from "./trip-validation";
+import { timestamp } from "./trip-upload-validation";
+
+// PostgREST preserves PostgreSQL microseconds; scoring uses millisecond UTC.
+// Truncate only fractional precision, then retain strict calendar/timezone checks.
+function savedTimestamp(value: string): string | null {
+  return timestamp(value.replace(/(\.\d{3})\d{1,3}(?=Z$|[+-]\d{2}:\d{2}$)/, "$1"));
+}
 
 type ScoringValidationResult =
   | { ok: true; trip: ScoringInput }
@@ -7,6 +14,7 @@ type ScoringValidationResult =
 
 export function validateScoringInput(
   input: unknown,
+  allowEmptyGps = false,
 ): ScoringValidationResult {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, error: "A saved trip is required." };
@@ -25,7 +33,7 @@ export function validateScoringInput(
     return result;
   }
 
-  if (result.trip.readings.length === 0) {
+  if (!allowEmptyGps && result.trip.readings.length === 0) {
     return {
       ok: false,
       error: "At least one GPS reading is required for scoring.",
@@ -39,14 +47,22 @@ export function validateScoringInput(
     };
   }
 
+  const start = savedTimestamp(result.trip.start_time);
+  const end = savedTimestamp(result.trip.end_time);
+  const readings = result.trip.readings.map(row => ({ ...row, recorded_at: savedTimestamp(row.recorded_at) }));
+  const motion = result.trip.motion_readings.map(row => ({ ...row, recorded_at: savedTimestamp(row.recorded_at) }));
+  if (!start || !end || readings.some(row => !row.recorded_at) || motion.some(row => !row.recorded_at)) {
+    return { ok: false, error: "Saved trip timestamps are invalid." };
+  }
+
   return {
     ok: true,
     trip: {
       trip_id: record.trip_id,
-      start_time: result.trip.start_time,
-      end_time: result.trip.end_time,
-      readings: result.trip.readings,
-      motion_readings: result.trip.motion_readings,
+      start_time: start,
+      end_time: end,
+      readings: readings as ScoringInput["readings"],
+      motion_readings: motion as ScoringInput["motion_readings"],
       upload_metadata: record.upload_metadata as ScoringInput["upload_metadata"],
     },
   };

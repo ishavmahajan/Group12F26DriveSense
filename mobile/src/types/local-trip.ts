@@ -15,8 +15,9 @@ export type LocalTrip = {
   serverTripId: string | null; // the backend's trip ID, once synced
   createdAt: string; // when the trip was saved on the phone
   updatedAt: string;
-  payload: TripPayload; // exactly what gets sent to POST /trips
+  payload: TripPayload; // immutable recording used to resume the same upload
 };
 
 // A trip without its readings, for lists
 export type LocalTripSummary = Omit<LocalTrip, 'payload'>;
+

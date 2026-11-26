@@ -12,6 +12,8 @@ type Dependencies = {
   // Why an upload failed (see upload-errors.ts)
   classify: (error: unknown) => UploadFailureKind;
   warn: (message: string, error: unknown) => void;
+  describeFailure?: (error: unknown) => string;
+  describeQuality?: (trip: TripPayload) => string | null;
 };
 
 // How an upload run ended:
@@ -24,8 +26,8 @@ type Dependencies = {
 // - read-failed: the phone's trips couldn't be read, so nothing can be confirmed
 // - busy: another run was already going; this one did nothing
 export type PendingUploadOutcome =
-  | { kind: 'all-uploaded'; remaining: LocalTripSummary[] }
-  | { kind: 'some-failed'; remaining: LocalTripSummary[]; retryable: boolean }
+  | { kind: 'all-uploaded'; remaining: LocalTripSummary[]; qualityMessage?: string }
+  | { kind: 'some-failed'; remaining: LocalTripSummary[]; retryable: boolean; failureMessage?: string; qualityMessage?: string }
   | { kind: 'sign-in-required'; remaining: LocalTripSummary[] }
   | { kind: 'account-changed'; remaining: LocalTripSummary[] }
   | { kind: 'read-failed' }
@@ -54,6 +56,8 @@ export function createPendingTripsUploader(deps: Dependencies) {
 
       let failed = 0;
       let temporaryFailures = 0;
+      let failureMessage: string | undefined;
+      const qualityMessages = new Set<string>();
       // Set when continuing would be pointless or unsafe for every other trip
       let stopReason: 'sign-in-required' | 'account-changed' | null = null;
       for (const summary of trips) {
@@ -63,9 +67,12 @@ export function createPendingTripsUploader(deps: Dependencies) {
           if (!trip || trip.status !== 'pending') continue;
           const serverTripId = await deps.upload(trip.payload, trip.clientTripId, accountId);
           await deps.markSynced(accountId, trip.clientTripId, serverTripId);
+          const quality = deps.describeQuality?.(trip.payload);
+          if (quality) qualityMessages.add(quality);
         } catch (error) {
           failed += 1;
           deps.warn('Could not upload a pending trip:', error);
+          failureMessage ??= deps.describeFailure?.(error);
           const kind = deps.classify(error);
           if (kind === 'temporary') temporaryFailures += 1;
           // A sign-in problem affects every trip, and a trip must never be
@@ -89,12 +96,14 @@ export function createPendingTripsUploader(deps: Dependencies) {
       }
 
       if (stopReason) return { kind: stopReason, remaining };
+      const quality = qualityMessages.size ? { qualityMessage: [...qualityMessages].join(' ') } : {};
       return failed === 0 && remaining.length === 0
-        ? { kind: 'all-uploaded', remaining }
-        : { kind: 'some-failed', remaining, retryable: temporaryFailures > 0 };
+        ? { kind: 'all-uploaded', remaining, ...quality }
+        : { kind: 'some-failed', remaining, retryable: temporaryFailures > 0, ...(failureMessage ? { failureMessage } : {}), ...quality };
     } finally {
       running = false;
       endActivity();
     }
   };
 }
+

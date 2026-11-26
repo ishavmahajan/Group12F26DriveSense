@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMockScoringAdapter } from "../src/scoring/mock-scoring-adapter";
-import { ScoringError } from "../src/scoring/scoring-service";
+import { createScoringService, ScoringError } from "../src/scoring/scoring-service";
 import type { DrivingScore } from "../src/types/scoring";
 import {
   completedScore,
@@ -194,4 +194,17 @@ test("database failures do not expose internal details", async () => {
 
   assert.equal(f.state.status, "failed");
   assert.equal(f.state.failureCode, "storage_error");
+});
+
+
+test("rule-based mode rejects demo/external adapter results before storage", async () => {
+  for (const source of ["mock", "external"] as const) {
+    const f = fixture();
+    const adapter = { async score() { return { trip_id: TRIP_ID, value: 75, source, scored_at: new Date().toISOString() }; } };
+    const service = createScoringService(f.repository, adapter, f.attempts, "rules-v1-proposed");
+    await assert.rejects(service.submit(DRIVER_ID, TRIP_ID), (error: unknown) =>
+      error instanceof ScoringError && error.failureCode === "invalid_response");
+    assert.equal(f.state.saves, 0);
+    assert.equal(f.state.failureCode, "invalid_response");
+  }
 });

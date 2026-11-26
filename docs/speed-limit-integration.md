@@ -2,15 +2,17 @@
 
 ## Current state
 
-TomTom is the selected **prototype adapter**, following Ishav's choice on
-2026-11-22. It is disabled by default. No provider account has been created,
-subscription purchased, key obtained or live GPS request made by this change.
-Canadian test-area access and accuracy are unverified. AB#87 remains In Progress.
+TomTom is the optional prototype adapter and is disabled by default.
+The backend has been tested with a configured evaluation key. Live adapter
+checks returned 70 km/h on the public Netherlands example and 80 km/h on an
+11-point synthetic Hespeler Road trace. These checks establish access and
+parsing on those sections; they do not establish measured phone accuracy,
+posted-sign agreement or broad Canadian coverage. AB#87 remains In Progress.
 
-The adapter and detector are callable backend modules. They are not yet wired
-into the live scoring route/worker or dashboard, and produce no numeric score.
-AB#88/#91 own that integration. Existing saved trips and labelled mock scoring
-continue to use the existing flow. No migration or new dependency is needed.
+The rule-based startup path from PR #51 now calls the adapter when explicitly
+enabled. Automatic execution is provided by PR #52; assessment display is in
+PR #53. The standalone adapter and detector do not calculate an overall score.
+Missing preparation or coverage still produces an insufficient assessment.
 
 ## Provider feasibility (checked 2026-11-22)
 
@@ -126,10 +128,19 @@ It does not test a live account. Tests cover thresholds, durations, recovery,
 changes, gaps, units, ambiguous matches, batch seams, disabled configuration,
 request budget, timeout, failures and malformed/oversized responses.
 
-Remaining acceptance: account/key setup, Canadian test-area coverage and signs,
-applicable licensing/attribution/retention confirmation, account-wide scheduling,
-live provider smoke test, permitted score/event persistence and API/dashboard
-integration, historical/stale data policy and physical-phone acceptance.
+Live smoke checks on 2026-11-23 also composed the actual adapter and detector.
+Against returned 80 km/h limits, synthetic 85 km/h produced no event and
+90 km/h produced two events totaling 16 seconds. Known moving coverage was
+16/20 seconds; road-ID crossing intervals remained unknown. No trip was saved.
+
+Remaining acceptance: broader Canadian coverage and posted signs, applicable
+licensing/attribution/retention confirmation, account-wide scheduling, historical
+map policy, physical-phone accuracy and final dashboard integration.
+
+Each request now has a deadline covering response headers and body reading,
+even if a transport ignores cancellation. Late results cannot update returned
+limits. At a batch overlap both observations must be known and agree; a later
+known match cannot erase an earlier uncertain match.
 
 This PR is stacked on PR #48, not the separate motion detector PR #49. After
 #48 merges, retarget to main. The proposed rules are in PR #47.

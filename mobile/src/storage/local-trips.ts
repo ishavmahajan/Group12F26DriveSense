@@ -8,7 +8,7 @@ import type { LocalTrip, LocalTripStatus, LocalTripSummary } from '@/types/local
 // Every query is filtered by account, so one account never sees or uploads
 // another account's trips.
 //
-// The upload payload (GPS and, later, motion readings) is stored as JSON in a
+// The immutable recording, upload version and coverage metadata are stored in a
 // single column, so new reading types are kept without changing this table.
 
 const DATABASE_NAME = 'drivesense.db';
@@ -174,3 +174,4 @@ export async function markLocalTripSynced(
     clientTripId,
   );
 }
+

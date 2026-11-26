@@ -5,6 +5,18 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    // .expo/ holds generated files
+    ignores: ['dist/*', '.expo/*'],
+  },
+  {
+    // Tests run in Node (node --test), not in the app, and some drive hooks
+    // directly through a test renderer
+    files: ['tests/**/*.mjs'],
+    languageOptions: {
+      globals: { Buffer: 'readonly' },
+    },
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
   },
 ]);

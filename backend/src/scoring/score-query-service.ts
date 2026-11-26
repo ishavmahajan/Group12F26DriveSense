@@ -43,7 +43,7 @@ export function createScoringQueryService(
         };
       }
 
-      if (status !== "completed") {
+      if (status !== "completed" && status !== "insufficient_data") {
         throw new ScoringError(503, "The trip scoring status is invalid.");
       }
 
@@ -56,6 +56,12 @@ export function createScoringQueryService(
         throw new ScoringError(503, "Could not retrieve the driving score.");
       }
 
+      const score = scoreResult.data;
+      if (score.source === "rule_based" && score.details.status === "insufficient_data") {
+        if (status !== "insufficient_data") throw new ScoringError(503, "The trip scoring state is inconsistent.");
+        return { trip_id: trip.trip_id, scoring_status: "insufficient_data", score: null, assessment: score };
+      }
+      if (status === "insufficient_data") throw new ScoringError(503, "The trip scoring state is inconsistent.");
       return {
         trip_id: trip.trip_id,
         scoring_status: "completed",

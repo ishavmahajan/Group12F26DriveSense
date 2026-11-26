@@ -49,6 +49,10 @@ export function createScoringAttemptRepository(
     },
 
     async complete(driverId, attemptId, score) {
+      if (score.source === "rule_based") return client.rpc("complete_rule_based_assessment", {
+        p_driver_id: driverId, p_trip_id: score.trip_id, p_attempt_id: attemptId,
+        p_value: score.value, p_scored_at: score.scored_at, p_details: score.details,
+      });
       return client.rpc("complete_trip_scoring", {
         p_driver_id: driverId,
         p_trip_id: score.trip_id,

@@ -7,13 +7,15 @@ import type { SaveStatus } from '@/hooks/use-trip-session';
 type TripSaveStatusProps = {
   status: SaveStatus;
   onRetry: () => void;
+  errorMessage?: string | null;
+  warningMessage?: string | null;
 };
 
 const ERROR_COLOR = '#B42318';
 
 // Shown under the Start/Stop button after a trip is stopped: whether the trip
 // is being saved, was saved, or couldn't be saved (with a Retry button).
-export function TripSaveStatus({ status, onRetry }: TripSaveStatusProps) {
+export function TripSaveStatus({ status, onRetry, errorMessage, warningMessage }: TripSaveStatusProps) {
   if (status === 'idle') return null;
 
   if (status === 'saving') {
@@ -33,7 +35,10 @@ export function TripSaveStatus({ status, onRetry }: TripSaveStatusProps) {
           tintColor={TripColors.green}
           size={16}
         />
-        <Text style={[styles.text, styles.savedText]}>Trip saved to History.</Text>
+        <View style={styles.statusCopy}>
+          <Text style={[styles.text, styles.savedText]}>Trip saved to History.</Text>
+          {warningMessage ? <Text style={styles.qualityWarning}>{warningMessage}</Text> : null}
+        </View>
       </View>
     );
   }
@@ -45,7 +50,10 @@ export function TripSaveStatus({ status, onRetry }: TripSaveStatusProps) {
         tintColor={ERROR_COLOR}
         size={16}
       />
-      <Text style={[styles.text, styles.failedText]}>Couldn&apos;t save this trip.</Text>
+      <View style={styles.statusCopy}>
+        <Text style={[styles.text, styles.failedText]}>Couldn&apos;t save this trip.</Text>
+        {errorMessage ? <Text style={[styles.text, styles.failedText]}>{errorMessage}</Text> : null}
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Retry saving the trip"
@@ -59,6 +67,8 @@ export function TripSaveStatus({ status, onRetry }: TripSaveStatusProps) {
 }
 
 const styles = StyleSheet.create({
+  qualityWarning: { color: '#B54708', fontSize: 13 },
+  statusCopy: { flexShrink: 1, gap: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -89,3 +99,4 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
 });
+

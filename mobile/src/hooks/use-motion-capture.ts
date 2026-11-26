@@ -1,8 +1,11 @@
 import { Accelerometer } from 'expo-sensors';
+import { AppState } from 'react-native';
+import { createMotionTimestamps } from '@/services/motion-timestamps';
+import { createMotionCoverage } from '@/services/motion-coverage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// About 10 readings per second. Enough for braking and cornering,
-// and well below Android's 200 Hz limit (no extra permission needed).
+// Request 10 readings per second. Native delivery may pause or vary;
+// coverage metadata records gaps rather than assuming this rate was achieved.
 const UPDATE_INTERVAL_MS = 100;
 
 // expo-sensors reports acceleration in g-force (1 g = 9.81 m/s²).
@@ -17,9 +20,18 @@ export type MotionReading = {
   accel_y: number;
   accel_z: number;
   unit: typeof MOTION_UNIT;
+  // Kept locally to audit sensor clock alignment; not sent as acceleration fields.
+  sensor_timestamp_s?: number;
+  received_at_ms?: number;
 };
 
 export function useMotionCapture() {
+  const coverage = useRef(createMotionCoverage());
+  const timestamps = useRef(createMotionTimestamps());
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => coverage.current.appState(state));
+    return () => listener.remove();
+  }, []);
   // The running accelerometer listener, so we can switch it off later
   const subscriptionRef = useRef<ReturnType<typeof Accelerometer.addListener> | null>(null);
   // Readings live in a ref: ~10 per second would re-render the screen constantly
@@ -38,20 +50,24 @@ export function useMotionCapture() {
 
   // Stop listening. Safe to call when nothing is running.
   const stopCapture = useCallback(() => {
+    coverage.current.stop();
     startIdRef.current += 1; // also cancels a start that's still checking the sensor
     if (!subscriptionRef.current) return;
     subscriptionRef.current.remove();
     subscriptionRef.current = null;
     setIsCapturing(false);
-    setReadingCount(readingsRef.current.length);
-        setLastReading(readingsRef.current.at(-1) ?? null);
-            setCompletedReadings([...readingsRef.current]);
+    const completed = timestamps.current.normalize(readingsRef.current);
+    setReadingCount(completed.length);
+    setLastReading(completed.at(-1) ?? null);
+    setCompletedReadings(completed);
   }, []);
 
   // Start listening. Resolves to false (and never throws) if the phone has
   // no usable accelerometer, so the trip can carry on with GPS only.
   const startCapture = useCallback(async () => {
     const startId = ++startIdRef.current;
+    timestamps.current = createMotionTimestamps();
+    coverage.current.start(Date.now(), AppState.currentState ?? 'unknown');
     // Safety: never run two listeners at the same time
     subscriptionRef.current?.remove();
     subscriptionRef.current = null;
@@ -76,13 +92,16 @@ export function useMotionCapture() {
 
     try {
       Accelerometer.setUpdateInterval(UPDATE_INTERVAL_MS);
-      subscriptionRef.current = Accelerometer.addListener(({ x, y, z }) => {
+      subscriptionRef.current = Accelerometer.addListener(({ x, y, z, timestamp }) => {
         // The backend rejects the whole trip if one value isn't a real number
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+        const received = Date.now();
+        timestamps.current.observe(timestamp, received);
         readingsRef.current.push({
-          // The sensor's own timestamp counts from when the phone was switched on,
-          // not clock time, so use the phone's clock like the GPS readings do.
-          recorded_at: new Date().toISOString(),
+          // Final alignment uses all delivery offsets when the trip stops.
+          recorded_at: new Date(received).toISOString(),
+          ...(Number.isFinite(timestamp) && timestamp >= 0 ? { sensor_timestamp_s: timestamp } : {}),
+          received_at_ms: received,
           accel_x: x,
           accel_y: y,
           accel_z: z,
@@ -96,6 +115,7 @@ export function useMotionCapture() {
       return false;
     }
 
+    coverage.current.available(true);
     setSensorUnavailable(false);
     setIsCapturing(true);
     return true;
@@ -104,7 +124,9 @@ export function useMotionCapture() {
 
   // If the screen closes, make sure the listener is switched off
   useEffect(() => {
+    const motionCoverage = coverage.current;
     return () => {
+      motionCoverage.stop();
       startIdRef.current += 1; // cancel a start that's still checking the sensor
       subscriptionRef.current?.remove();
       subscriptionRef.current = null;
@@ -117,8 +139,10 @@ export function useMotionCapture() {
     readingCount,
     lastReading,
     readings: completedReadings,
-    getReadings: useCallback(() => [...readingsRef.current], []),
+    getReadings: useCallback(() => timestamps.current.normalize(readingsRef.current), []),
+    getMetadata: useCallback(() => coverage.current.snapshot(), []),
     startCapture,
     stopCapture,
   };
 }
+
