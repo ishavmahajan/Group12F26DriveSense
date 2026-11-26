@@ -1,14 +1,22 @@
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { TripColors } from '@/constants/theme';
 import type { GpsReading } from '@/types/trip';
-import { filterReadingsByMinimumDistance } from '@/utils/trip-route-map';
+import {
+  filterReadingsByMinimumDistance,
+  highSpeedMarkerReadings,
+  orderReadingsByTime,
+} from '@/utils/trip-route-map';
 
 const MINIMUM_POINT_DISTANCE_METRES = 50;
-const HIGH_SPEED_THRESHOLD_MPS = 30;
+// Google Maps on Android (its default there). iOS uses Apple Maps, which works
+// in Expo Go and doesn't need a Google key.
+const MAP_PROVIDER = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined;
 
-export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
+export function TripRouteMap({ readings: savedReadings }: { readings: GpsReading[] }) {
+  // Saved points can arrive in any order; draw them in recording order
+  const readings = orderReadingsByTime(savedReadings);
   const plottedReadings = filterReadingsByMinimumDistance(
     readings,
     MINIMUM_POINT_DISTANCE_METRES,
@@ -24,9 +32,7 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
   }
 
   const coordinates = plottedReadings.map(({ latitude, longitude }) => ({ latitude, longitude }));
-  const highSpeedReadings = plottedReadings.filter(
-    (reading) => (reading.speed_mps ?? 0) >= HIGH_SPEED_THRESHOLD_MPS,
-  );
+  const highSpeedReadings = highSpeedMarkerReadings(readings);
   const firstReading = readings[0];
   const finalReading = readings[readings.length - 1];
   const start = { latitude: firstReading.latitude, longitude: firstReading.longitude };
@@ -42,9 +48,9 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
       </View>
       <View
         style={styles.mapContainer}
-        accessibilityLabel={`Google map of the trip route with ${plottedReadings.length} plotted GPS points`}>
+        accessibilityLabel={`Map of the trip route with ${plottedReadings.length} plotted GPS points`}>
         <MapView
-          provider={PROVIDER_GOOGLE}
+          provider={MAP_PROVIDER}
           style={styles.map}
           initialRegion={getRegion(readings)}
           loadingEnabled
@@ -52,9 +58,9 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
           pitchEnabled={false}
           toolbarEnabled={false}>
           <Polyline coordinates={coordinates} strokeColor={TripColors.green} strokeWidth={5} />
-          {highSpeedReadings.map((reading) => (
+          {highSpeedReadings.map((reading, index) => (
             <Marker
-              key={`speed-${reading.recorded_at}`}
+              key={`speed-${reading.recorded_at}-${index}`}
               coordinate={{ latitude: reading.latitude, longitude: reading.longitude }}
               pinColor="#C53B32"
               title="High-speed event"

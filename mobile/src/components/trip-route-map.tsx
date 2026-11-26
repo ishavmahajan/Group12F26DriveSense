@@ -5,7 +5,8 @@ import type { GpsReading } from '@/types/trip';
 import { buildTripRouteMap, type PlotPoint } from '@/utils/trip-route-map';
 
 export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
-  const { points, highSpeed } = buildTripRouteMap(readings);
+  // One dot per 50 m, so a long trip doesn't draw thousands of dots
+  const { points, highSpeed } = buildTripRouteMap(readings, { minimumDistanceMetres: 50 });
   if (points.length === 0) {
     return (
       <View style={styles.empty}>
@@ -18,7 +19,9 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
     <View>
       <View style={styles.header}>
         <Text style={styles.title}>Route map</Text>
-        <Text style={styles.meta}>{points.length} GPS points</Text>
+        <Text style={styles.meta}>
+          {points.length} plotted of {readings.length} GPS points
+        </Text>
       </View>
       <View style={styles.map} accessibilityLabel={`Trip route with ${points.length} GPS points and ${highSpeed.length} high-speed events`}>
         <View style={[styles.road, styles.roadOne]} />
