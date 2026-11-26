@@ -9,6 +9,7 @@ export type GpsReading = {
   recorded_at: string; // ISO date-time, e.g. "2026-11-05T14:30:00.000Z"
   latitude: number;
   longitude: number;
+  accuracy_m?: number | null; // metres, null when unavailable
   speed_mps: number | null; // metres per second, or null when the phone can't tell
 };
 
@@ -50,19 +51,20 @@ export function useGpsCapture() {
       if (generation !== generationRef.current) return; // an old trip
       const added: GpsReading[] = [];
       for (const location of locations) {
-        const { latitude, longitude, speed } = location.coords;
+        const { latitude, longitude, speed, accuracy } = location.coords;
         // Skip impossible coordinates
         if (!isValidCoordinate(latitude, longitude)) continue;
         // Skip old cached fixes from before the trip started
-        if (location.timestamp < startMsRef.current) continue;
+        if (!Number.isFinite(location.timestamp) || location.timestamp < startMsRef.current) continue;
 
         lastReadingMsRef.current = Math.max(lastReadingMsRef.current, location.timestamp);
         added.push({
           recorded_at: new Date(location.timestamp).toISOString(),
           latitude,
           longitude,
+          accuracy_m: accuracy != null && Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : null,
           // Some phones report -1 or null when speed is unknown
-          speed_mps: speed != null && speed >= 0 ? speed : null,
+          speed_mps: speed != null && Number.isFinite(speed) && speed >= 0 ? speed : null,
         });
       }
       if (added.length > 0) setReadings((previous) => [...previous, ...added]);
@@ -179,3 +181,4 @@ export function useGpsCapture() {
 
   return { readings, startedAt, endedAt, isRecording, inBackgroundMode, startCapture, stopCapture };
 }
+

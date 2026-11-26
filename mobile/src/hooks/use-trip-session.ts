@@ -2,6 +2,12 @@ import { beginAccountActivity } from '@/auth/account-activity';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { randomUUID } from 'expo-crypto';
+import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
+import { AppState } from 'react-native';
+import { tripTimingWarning } from '@/services/trip-upload-plan';
+import { watchUploadConnection } from '@/services/upload-connection';
+import { classifyUploadError, describeUploadFailure } from '@/services/upload-errors';
+import { notifyTripsSynced } from '@/services/trip-sync-events';
 
 import { useGpsCapture } from '@/hooks/use-gps-capture'; // Johayer GPS capture (AB#14)
 import { useLocationPermission } from '@/hooks/use-location-permission';
@@ -22,7 +28,7 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
 
 type SaveResult =
   | { tripKey: string; status: 'saved'; tripId: string }
-  | { tripKey: string; status: 'failed' };
+  | { tripKey: string; status: 'failed'; retryable: boolean; message: string };
 
 export function useTripSession() {
     const {
@@ -42,6 +48,7 @@ export function useTripSession() {
     stopCapture,
   } = useGpsCapture();
   const motion = useMotionCapture();
+  const getMotionMetadata = motion.getMetadata;
   const [permissionDenied, setPermissionDenied] = useState(false);
     const [backgroundAsked, setBackgroundAsked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,9 +71,11 @@ export function useTripSession() {
 
     const completedTrip = useMemo(
     () =>
-      buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings }),
-    [startedAt, endedAt, readings, motion.readings],
+      buildTripPayload({ startedAt, endedAt, readings, motionReadings: motion.readings, metadata: getMotionMetadata() }),
+    [startedAt, endedAt, readings, motion.readings, getMotionMetadata],
   );
+
+  const saveWarning = useMemo(() => completedTrip ? tripTimingWarning(completedTrip) : null, [completedTrip]);
 
   // Save each finished trip once. A trip is identified by its start time.
   // The result is stored per trip, so starting a new trip clears the status
@@ -76,19 +85,22 @@ export function useTripSession() {
   // True while a save request is in flight. A ref, so a second tap in the
   // same moment sees it before the screen has re-rendered.
   const savingRef = useRef(false);
+  const recoveryGeneration = useRef(0);
+  const attemptGeneration = useRef(0);
+  const [connectionRevision, setConnectionRevision] = useState(0);
 
   // The account that recorded the trip. It's captured when the save starts, so
   // a trip stays with the account that recorded it.
   const accountId = useRecordingAccountId();
   // Retain an interrupted recording under its original owner when auth changes.
-  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId });
-  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, accountId }; });
+  const snapshot = useRef({ isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, getMotionMetadata: motion.getMetadata, accountId });
+  useLayoutEffect(() => { snapshot.current = { isRecording, startedAt, readings, motionReadings: motion.readings, getMotionReadings: motion.getReadings, getMotionMetadata: motion.getMetadata, accountId }; });
   useEffect(() => () => {
     const trip = snapshot.current;
     if (!trip.isRecording) return;
     const motionReadings = trip.getMotionReadings();
     const lastTimestamp = [...trip.readings, ...motionReadings].reduce((latest, r) => Math.max(latest, Date.parse(r.recorded_at)), Date.now());
-    const payload = buildTripPayload({ ...trip, motionReadings, endedAt: new Date(lastTimestamp).toISOString() });
+    const payload = buildTripPayload({ ...trip, motionReadings, metadata: trip.getMotionMetadata(), endedAt: new Date(lastTimestamp).toISOString() });
     if (payload) void saveLocalTrip(trip.accountId, payload).catch(() => console.warn('Could not retain interrupted trip.'));
   }, []);
   // Which account each stopped trip was first saved under, so Retry keeps it there
@@ -110,13 +122,16 @@ export function useTripSession() {
   const saveTrip = useCallback(async (trip: TripPayload, recordedBy: string) => {
     const tripKey = trip.start_time;
     savingRef.current = true;
+    attemptGeneration.current = recoveryGeneration.current;
     const endActivity = beginAccountActivity();
     try {
       const tripId = await persistAndUpload(recordedBy, trip);
-      setSaveResult({ tripKey, status: 'saved', tripId });
+      if (mountedRef.current) setSaveResult({ tripKey, status: 'saved', tripId });
+      try { notifyTripsSynced(); }
+      catch { console.warn('Could not refresh trip lists after upload.'); }
     } catch (error) {
       console.warn('Could not save trip:', error);
-      setSaveResult({ tripKey, status: 'failed' });
+      if (mountedRef.current) setSaveResult({ tripKey, status: 'failed', retryable: classifyUploadError(error) === 'temporary', message: describeUploadFailure(error) });
     } finally {
       savingRef.current = false;
       endActivity();
@@ -144,10 +159,34 @@ export function useTripSession() {
   // same trip ID, and the backend returns the trip it already saved instead of
   // creating a duplicate.
   function retrySave() {
-    if (savingRef.current || !completedTrip || saveStatus !== 'failed') return;
+    if (!completedTrip || saveStatus !== 'failed') return;
+    if (savingRef.current) { setSaveResult(null); return; }
     setSaveResult(null);
     saveTrip(completedTrip, recordedByRef.current.get(completedTrip.start_time) ?? accountId);
   }
+
+  useEffect(() => watchUploadConnection({
+    getNetworkState: getNetworkStateAsync,
+    listenNetwork: addNetworkStateListener,
+    currentAppState: () => AppState.currentState ?? null,
+    listenAppState: listener => AppState.addEventListener('change', listener),
+  }, () => {
+    recoveryGeneration.current += 1;
+    setConnectionRevision(recoveryGeneration.current);
+  }), [accountId]);
+
+  // The pending-trip uploader deliberately excludes this trip. Its saver owns
+  // recovery too, retaining the original account and client ID. A reconnect
+  // during an in-flight save is consumed only after that save fails.
+  useEffect(() => {
+    if (AppState.currentState !== 'active' || !completedTrip || savingRef.current || saveResult?.tripKey !== completedTrip.start_time ||
+        saveResult.status !== 'failed' || !saveResult.retryable ||
+        connectionRevision <= attemptGeneration.current) return;
+    const owner = recordedByRef.current.get(completedTrip.start_time);
+    if (owner !== accountId) return;
+    setSaveResult(null);
+    void saveTrip(completedTrip, owner);
+  }, [accountId, completedTrip, connectionRevision, saveResult, saveTrip]);
 
   const elapsedSeconds = useMemo(() => {
     if (!startedAt) return 0;
@@ -226,6 +265,8 @@ export function useTripSession() {
     stats,
     toggleRecording,
     saveStatus,
+    saveWarning,
+    saveError: saveResult?.tripKey === completedTrip?.start_time && saveResult?.status === 'failed' ? saveResult.message : null,
     // Start Trip stays disabled while the last trip is still saving
     savePending: saveStatus === 'saving',
     retrySave,
@@ -251,4 +292,5 @@ async function logLocalTrips(accountId: string, reason: string) {
     console.warn('[local trips] could not read trips on the phone:', error);
   }
 }
+
 

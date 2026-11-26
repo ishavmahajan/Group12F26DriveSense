@@ -226,3 +226,23 @@ test('an offline-style error without a known cause counts as temporary', async (
   assert.equal(outcome.kind, 'some-failed');
   assert.equal(outcome.retryable, true);
 });
+
+
+test('a restored pending trip keeps a safe upload failure reason for the Home banner', async t => {
+  const f = fixture(t);
+  await f.storage.saveLocalTrip('account-a', trip('2026-11-19T10:00:00Z'));
+  f.failNextUpload(uploadFailure('private backend text', 'rejected', 400));
+  const describeFailure = error => error.status === 400 ? 'Starting upload: backend returned HTTP 400.' : 'Upload unavailable.';
+  const outcome = await createPendingTripsUploader({ ...f.deps, describeFailure })('account-a', null);
+  assert.equal(outcome.kind, 'some-failed'); assert.equal(outcome.remaining.length, 1);
+  assert.match(outcome.failureMessage, /HTTP 400/); assert.equal(outcome.failureMessage.includes('private'), false);
+});
+
+test('successful recovery exposes a quality notice without changing the original recording', async t => {
+  const f = fixture(t), raw = trip('2026-11-19T10:00:00Z');
+  const saved = await f.storage.saveLocalTrip('account-a', raw);
+  const outcome = await createPendingTripsUploader({ ...f.deps, describeQuality: () => '2 conflicting motion readings excluded; original retained.' })('account-a', null);
+  assert.equal(outcome.kind, 'all-uploaded'); assert.match(outcome.qualityMessage, /2 conflicting/);
+  const stored = await f.storage.getLocalTrip('account-a', saved.clientTripId);
+  assert.equal(stored.status, 'synced'); assert.deepEqual(stored.payload, raw);
+});

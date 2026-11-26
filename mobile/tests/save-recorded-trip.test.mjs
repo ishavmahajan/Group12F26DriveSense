@@ -147,3 +147,27 @@ test('an unexpected stored identity change prevents another upload', async (t) =
   await assert.rejects(save('account-a', payload), /stored trip ID changed/);
   assert.equal(f.uploads.length, 1);
 });
+
+
+test('a full 120-minute chunk recording survives SQLite and a fresh saver without changing upload contents', async t => {
+  const f = fixture(t), full = { ...payload, upload_schema_version: 1,
+    end_time: '2026-11-16T17:00:00.000Z', metadata: { requested_motion_hz: 10, motion_unit: 'g', recording_mode: 'mixed', motion_sensor_available_at_start: true, motion_gaps: [] },
+    readings: [{ recorded_at: payload.start_time, latitude: 43, longitude: -80, speed_mps: 10, accuracy_m: 7 }],
+    motion_readings: Array.from({ length: 72000 }, (_, i) => ({ recorded_at: new Date(Date.parse(payload.start_time) + i * 100).toISOString(), accel_x: 0.1, accel_y: 0, accel_z: 1, unit: 'g' })) };
+  let attemptedPayload;
+  const deps = { ...f.deps, upload: async (trip, ...rest) => { attemptedPayload = trip; return f.deps.upload(trip, ...rest); } };
+  f.loseNextResponse(); await assert.rejects(createRecordedTripSaver(deps)('account-a', full));
+  const pending = await f.storage.listLocalTrips('account-a', 'pending'); assert.equal(pending.length, 1);
+  const restored = await f.storage.getLocalTrip('account-a', pending[0].clientTripId);
+  assert.equal(restored.payload.motion_readings.length, 72000); assert.equal(restored.payload.readings[0].accuracy_m, 7);
+  const changed = { ...full, motion_readings: [], metadata: { ...full.metadata, recording_mode: 'foreground' } };
+  await createRecordedTripSaver(deps)('account-a', changed);
+  assert.equal(attemptedPayload.motion_readings.length, 72000); assert.equal(attemptedPayload.metadata.recording_mode, 'mixed');
+  assert.equal(f.uploads[0].id, f.uploads[1].id); assert.equal(f.server.size, 1);
+});
+
+test('new chunk uploads do not reserve a remote session when local persistence fails', async t => {
+  const f = fixture(t); f.setStorageDown(true);
+  await assert.rejects(createRecordedTripSaver(f.deps)('account-a', { ...payload, upload_schema_version: 1 }));
+  assert.equal(f.uploads.length, 0); assert.equal(f.server.size, 0);
+});

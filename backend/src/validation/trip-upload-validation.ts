@@ -29,6 +29,9 @@ export function validateCreateUpload(body: unknown): Result<CreateTripUpload> {
   if (!integer(body.expected_gps_count, 10_000) || !integer(body.expected_motion_count, 80_000)) return invalid("Expected reading counts exceed the upload limits.");
   const metadata = body.metadata;
   if (!object(metadata) || !finite(metadata.requested_motion_hz) || metadata.requested_motion_hz <= 0 || metadata.requested_motion_hz > 10 || metadata.motion_unit !== "g" || typeof metadata.recording_mode !== "string" || !["foreground", "background", "mixed"].includes(metadata.recording_mode) || typeof metadata.motion_sensor_available_at_start !== "boolean" || !Array.isArray(metadata.motion_gaps) || metadata.motion_gaps.length > 1_000) return invalid("Upload metadata is invalid.");
+  const conflicts = metadata.timing_conflicts;
+  if (conflicts !== undefined && (!object(conflicts) || !integer(conflicts.gps_readings, 10_000) ||
+      !integer(conflicts.motion_readings, 80_000) || conflicts.gps_readings + conflicts.motion_readings === 0)) return invalid("Timing conflict counts are invalid.");
   const gaps: UploadMetadata["motion_gaps"] = [];
   for (const gap of metadata.motion_gaps) {
     if (!object(gap)) return invalid("Motion gaps are invalid.");
@@ -40,7 +43,7 @@ export function validateCreateUpload(body: unknown): Result<CreateTripUpload> {
   return { ok: true, value: {
     client_trip_id: body.client_trip_id.toLowerCase(), start_time: start, end_time: end,
     schema_version: 1, expected_gps_count: body.expected_gps_count, expected_motion_count: body.expected_motion_count,
-    metadata: { requested_motion_hz: metadata.requested_motion_hz, motion_unit: "g", recording_mode: metadata.recording_mode as UploadMetadata["recording_mode"], motion_sensor_available_at_start: metadata.motion_sensor_available_at_start, motion_gaps: gaps },
+    metadata: { ...(conflicts === undefined ? {} : { timing_conflicts: { gps_readings: (conflicts as Record<string, number>).gps_readings, motion_readings: (conflicts as Record<string, number>).motion_readings } }), requested_motion_hz: metadata.requested_motion_hz, motion_unit: "g", recording_mode: metadata.recording_mode as UploadMetadata["recording_mode"], motion_sensor_available_at_start: metadata.motion_sensor_available_at_start, motion_gaps: gaps },
   } };
 }
 

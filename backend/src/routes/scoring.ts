@@ -10,6 +10,7 @@ export function createScoringRouter(
   service: ScoringService | undefined,
   authenticate: RequestHandler,
   queryService?: ScoringQueryService,
+  automatic = false,
 ): Router {
   const router = Router();
 
@@ -59,6 +60,21 @@ export function createScoringRouter(
     }
 
     try {
+      // In automatic mode the durable worker owns execution. Keep the existing
+      // POST as a status-compatible entry point, without bypassing retry bounds.
+      if (automatic) {
+        if (!queryService) throw new ScoringError(503, "Score retrieval is not enabled.");
+        const current = await queryService.get(driverId, tripId);
+        if (current.scoring_status === "completed" && (current.score.source !== "rule_based" ||
+          current.score.details.rule_version !== "rules-v1-proposed" || current.score.details.engine_version !== "drivesense-v1")) {
+          throw new ScoringError(503, "This trip has a demo or older score. A controlled rescore is required.");
+        }
+        if (current.scoring_status === "failed") {
+          res.status(409).json({ error: "Scoring failed. Request an explicit retry if eligible.", failure_code: current.failure_code }); return;
+        }
+        res.status(current.scoring_status === "pending" || current.scoring_status === "processing" ? 202 : 200).json(current);
+        return;
+      }
       const result = await service.submit(driverId, tripId);
 
       res

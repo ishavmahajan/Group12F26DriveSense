@@ -1,3 +1,4 @@
+import { isRuleBasedScore } from "../validation/rule-based-score-validation";
 import { randomUUID } from "node:crypto";
 import type { ScoringAttemptRepository } from "../repositories/scoring-attempt-repository";
 import type { ScoringRepository } from "../repositories/scoring-repository";
@@ -37,6 +38,7 @@ export function isValidScore(
   }
 
   const score = value as Record<string, unknown>;
+  if (score.source === "rule_based") return isRuleBasedScore(value, tripId);
 
   return (
     typeof score.trip_id === "string" &&
@@ -75,7 +77,11 @@ export function createScoringService(
   repository: ScoringRepository,
   adapter: ScoringAdapter,
   attempts: ScoringAttemptRepository,
-): ScoringService {
+  requiredRuleVersion?: string,
+): ScoringService & {
+  // Backend worker only: the database has already claimed this exact token.
+  runClaimed(driverId: string, tripId: string, attemptId: string): Promise<ScoringSubmissionResult>;
+} {
   const inFlight = new Map<
     string,
     Promise<ScoringSubmissionResult>
@@ -95,6 +101,12 @@ export function createScoringService(
       );
     }
 
+    if (requiredRuleVersion && (stored.data.source !== "rule_based" || stored.data.details.rule_version !== requiredRuleVersion)) {
+      throw new ScoringError(503, "This trip has a demo or older score. A controlled rescore is required.");
+    }
+    if (stored.data.source === "rule_based" && stored.data.details.status === "insufficient_data") {
+      return { trip_id: stored.data.trip_id, scoring_status: "insufficient_data", score: null, assessment: stored.data };
+    }
     return {
       trip_id: stored.data.trip_id,
       scoring_status: "completed",
@@ -105,9 +117,12 @@ export function createScoringService(
   async function submitOnce(
     driverId: string,
     tripId: string,
+    claimedAttemptId?: string,
   ): Promise<ScoringSubmissionResult> {
-    const attemptId = randomUUID();
-    const claim = await attempts.claim(driverId, tripId, attemptId);
+    const attemptId = claimedAttemptId ?? randomUUID();
+    const claim = claimedAttemptId
+      ? { data: "claimed", error: null }
+      : await attempts.claim(driverId, tripId, attemptId);
 
     if (claim.error) {
       throw new ScoringError(
@@ -156,7 +171,7 @@ export function createScoringService(
         throw new ScoringError(404, "Trip not found.");
       }
 
-      const validation = validateScoringInput(savedTrip.data);
+      const validation = validateScoringInput(savedTrip.data, !!requiredRuleVersion);
 
       if (!validation.ok) {
         throw new ScoringError(
@@ -168,7 +183,8 @@ export function createScoringService(
 
       const score = await adapter.score(validation.trip);
 
-      if (!isValidScore(score, tripId)) {
+      if (!isValidScore(score, tripId) || (requiredRuleVersion &&
+        (score.source !== "rule_based" || score.details.rule_version !== requiredRuleVersion))) {
         throw new ScoringError(
           503,
           "The scoring service returned an invalid result.",
@@ -221,6 +237,9 @@ export function createScoringService(
   }
 
   return {
+    runClaimed(driverId, tripId, attemptId) {
+      return submitOnce(driverId, tripId, attemptId);
+    },
     submit(driverId, tripId) {
       const normalizedDriverId = driverId.toLowerCase();
       const normalizedTripId = tripId.toLowerCase();

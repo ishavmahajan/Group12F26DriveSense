@@ -8,6 +8,9 @@ type PendingTripsBannerProps = {
   pendingCount: number;
   uploading: boolean;
   lastResult: PendingUploadResult;
+  failureMessage?: string | null;
+  failureRetryable?: boolean;
+  qualityMessage?: string | null;
   // An automatic retry is scheduled after a temporary failure
   retryScheduled: boolean;
   onUpload: () => void;
@@ -29,6 +32,9 @@ export function PendingTripsBanner({
   pendingCount,
   uploading,
   lastResult,
+  failureMessage,
+  failureRetryable,
+  qualityMessage,
   retryScheduled,
   onUpload,
   onSignIn,
@@ -102,13 +108,15 @@ export function PendingTripsBanner({
           tintColor={TripColors.green}
           size={16}
         />
-        <Text style={[styles.text, styles.doneText]}>All saved trips are uploaded.</Text>
+        <Text style={[styles.text, styles.doneText]}>All saved trips are uploaded.{qualityMessage ? `\n${qualityMessage}` : ''}</Text>
       </View>
     );
   }
 
   const message =
-    lastResult === 'some-failed' && retryScheduled
+    lastResult === 'some-failed' && failureRetryable === false
+      ? `${tripsLabel(pendingCount)} saved on this phone ${pendingCount === 1 ? 'needs' : 'need'} attention before uploading.`
+      : lastResult === 'some-failed' && retryScheduled
       ? `${tripsLabel(pendingCount)} still waiting to upload. Trying again automatically.`
       : lastResult === 'some-failed'
       ? `${tripsLabel(pendingCount)} still waiting to upload. Check your connection and try again.`
@@ -121,7 +129,7 @@ export function PendingTripsBanner({
         tintColor={WARNING_COLOR}
         size={16}
       />
-      <Text style={styles.text}>{message}</Text>
+      <Text style={styles.text}>{message}{failureMessage ? `\n${failureMessage}` : ''}{qualityMessage ? `\n${qualityMessage}` : ''}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Upload saved trips now"
@@ -167,3 +175,4 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
 });
+
