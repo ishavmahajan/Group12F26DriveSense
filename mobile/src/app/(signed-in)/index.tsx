@@ -1,4 +1,6 @@
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
+import { useCallback, useRef } from 'react';
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,14 +9,11 @@ import { supabase } from '@/auth/supabase';
 import { PendingTripsBanner } from '@/components/pending-trips-banner';
 import { TripSaveStatus } from '@/components/trip-save-status';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
+import { useCompletedTrips } from '@/hooks/use-completed-trips';
 import { usePendingTrips } from '@/hooks/use-pending-trips';
 import { useRecordingAccountId } from '@/hooks/use-recording-account';
 import { useTripSession } from '@/hooks/use-trip-session';
-
-const RECENT_TRIPS = [
-  { id: 'morning', title: 'Morning Drive', meta: 'Yesterday · 12.4 km · 24 min' },
-  { id: 'evening', title: 'Evening Drive', meta: 'Oct 6 · 8.7 km · 18 min' },
-] as const;
+import { formatTripDate, formatTripDuration, formatTripTime } from '@/utils/trip-format';
 
 function showTripAlert(title: string, message: string) {
   if (Platform.OS === 'web') {
@@ -25,6 +24,18 @@ function showTripAlert(title: string, message: string) {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const { trips, status: tripsStatus, refreshQuietly } = useCompletedTrips();
+  const recentTrips = trips.slice(0, 2);
+  const focusedBeforeRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBeforeRef.current) refreshQuietly();
+      focusedBeforeRef.current = true;
+    }, [refreshQuietly]),
+  );
+
   const {
     isRecording,
     currentTripStartTime,
@@ -246,6 +257,7 @@ export default function HomeScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="View all trips"
+                onPress={() => router.push('/history')}
                 style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}>
                 <Text style={styles.viewAllText}>View All</Text>
                 <SymbolView
@@ -256,12 +268,18 @@ export default function HomeScreen() {
               </Pressable>
             </View>
 
-            {RECENT_TRIPS.map((trip, index) => (
-              <View key={trip.id}>
+            {recentTrips.map((trip, index) => (
+              <View key={trip.trip_id}>
                 {index > 0 ? <View style={styles.separator} /> : null}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={trip.title}
+                  accessibilityLabel={`Trip on ${formatTripDate(trip.start_time)}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/history/[tripId]',
+                      params: { tripId: trip.trip_id },
+                    })
+                  }
                   style={({ pressed }) => [styles.tripRow, pressed && styles.pressed]}>
                   <View style={styles.tripIcon}>
                     <SymbolView
@@ -271,8 +289,11 @@ export default function HomeScreen() {
                     />
                   </View>
                   <View style={styles.tripCopy}>
-                    <Text style={styles.tripTitle}>{trip.title}</Text>
-                    <Text style={styles.tripMeta}>{trip.meta}</Text>
+                    <Text style={styles.tripTitle}>{formatTripDate(trip.start_time)}</Text>
+                    <Text style={styles.tripMeta}>
+                      {formatTripTime(trip.start_time)} – {formatTripTime(trip.end_time)} ·{' '}
+                      {formatTripDuration(trip.start_time, trip.end_time)}
+                    </Text>
                   </View>
                   <SymbolView
                     name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
@@ -282,6 +303,15 @@ export default function HomeScreen() {
                 </Pressable>
               </View>
             ))}
+            {recentTrips.length === 0 ? (
+              <Text style={styles.recentEmpty}>
+                {tripsStatus === 'loading'
+                  ? 'Loading recent trips…'
+                  : tripsStatus === 'error'
+                    ? 'Recent trips could not be loaded.'
+                    : 'No completed trips yet.'}
+              </Text>
+            ) : null}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -558,6 +588,13 @@ const styles = StyleSheet.create({
     color: TripColors.muted,
     fontSize: 13,
     fontWeight: '500',
+  },
+  recentEmpty: {
+    color: TripColors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    paddingVertical: 18,
+    textAlign: 'center',
   },
   
   permissionMessage: {

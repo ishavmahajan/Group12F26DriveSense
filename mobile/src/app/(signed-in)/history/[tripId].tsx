@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { HistoryLoading, HistoryMessage } from '@/components/history-state';
+import { TripRouteMap } from '@/components/trip-route-map';
 import { TripScorePanel } from '@/components/trip-score-panel';
 import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrip } from '@/hooks/use-completed-trip';
@@ -83,7 +84,12 @@ function TripDetails({ trip }: { trip: CompletedTrip }) {
           </View>
         ))}
       </View>
+      {/* Score (PR #53) with its own loading, refresh and retry actions */}
       <TripScorePanel key={trip.trip_id} tripId={trip.trip_id} />
+      {/* Route from the trip's saved GPS points (PR #45) */}
+      <View style={[styles.card, styles.mapCard]}>
+        <TripRouteMap readings={trip.location_readings ?? []} />
+      </View>
     </ScrollView>
   );
 }
@@ -115,6 +121,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  mapCard: { marginTop: 14, paddingVertical: 18 },
   summary: {
     flexDirection: 'row',
     alignItems: 'center',
