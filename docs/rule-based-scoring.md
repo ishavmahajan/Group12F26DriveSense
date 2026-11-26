@@ -12,9 +12,10 @@ It therefore returns an insufficient-data assessment for current raw-only
 trips. Numeric success is tested with synthetic, trusted prepared fixtures;
 those fixtures are not a physical-phone calibration implementation.
 
-AB#88 remains In Progress: shared Supabase migration verification, calibration
-and persisted preparation evidence (AB#86/#92), dashboard presentation, permitted
-provider-result retention and live acceptance remain. Automatic scoring after
+Migration 011 and shared insufficient-result storage/retrieval have been
+verified. AB#88 remains In Progress for numerical phone acceptance, independent
+PostgreSQL-session contention and the integration dependencies: trusted motion
+preparation (AB#86/#92), final dashboard presentation and provider policy. Automatic scoring after
 save/sync, recovery and controlled rescore are AB#91 work. Do not claim the
 app now automatically generates verified real driving scores.
 
@@ -59,7 +60,7 @@ use synthetic responses and make no external calls.
 1. Keep submission disabled and keep `TOMTOM_SPEED_LIMITS_ENABLED=false`.
 2. Apply migrations 001–010, then `backend/sql/011_store_rule_based_assessments.sql`
    through the project's normal Supabase migration process. Migration 011 is
-   tested locally in PGlite, **not yet applied/verified on shared Supabase**.
+   tested in PGlite and was applied and smoke-tested on shared Supabase.
 3. Verify the new column/function and existing demo rows before starting this
    backend revision. Score reads select the new `details` column even when
    submission is disabled, so the database migration must come first.
@@ -139,12 +140,16 @@ Reason actions:
 | trip_too_short | At least 60 seconds are required. |
 | distance_too_short | At least 0.5 km of usable travel is required. |
 
-The dashboard client must add `rule_based` source labels, show coverage and
-explanations, and handle insufficient data without formatting a null as a
-number. No mobile/dashboard files are changed here. Keep this PR draft until
-that acceptance item and the other gates are verified. The current main home
-screen is still a tracker with sample recent trips; do not present it as a
-completed real-score dashboard.
+PR #53 adds source labels, coverage, explanations and null-safe insufficient
+results to History and Trip Details. The separate home dashboard and route-map
+work in PR #45 still needs reconciliation with that contract. The backend
+calculator/storage scope is ready for review; this does not complete the wider
+phone calibration or dashboard tasks.
+
+When rule-based mode is required, adapter results must have the expected source
+and rule version before attempt-owned storage. A misconfigured demo/external
+adapter is rejected as invalid_response without saving its result. Event time
+ordering is checked as elapsed time, including explicit timezone offsets.
 
 ## Versioning, retries and rollback
 
