@@ -3,6 +3,7 @@ import type { UploadMetadata } from '@/types/trip-upload';
 import { uploadFailure } from './upload-errors';
 
 export const CHUNK_BYTES = 240 * 1024; // Below the server's 256 KiB wire limit.
+export const MAX_TRIP_DURATION_MS = 2 * 60 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
 const invalid = (message: string, code = 'invalid_recording'): never => { throw uploadFailure(message, 'rejected', undefined, code); };
@@ -51,7 +52,7 @@ function metadata(value: UploadMetadata | undefined, start: string, end: string)
 
 function prepareSamples(trip: TripPayload) {
   const start = uploadTimestamp(trip.start_time), end = uploadTimestamp(trip.end_time);
-  if (end <= start || Date.parse(end) - Date.parse(start) > 7_200_000) return invalid('Trips must be positive and at most two hours.', 'invalid_duration');
+  if (end <= start || Date.parse(end) - Date.parse(start) > MAX_TRIP_DURATION_MS) return invalid('Trips must be positive and at most two hours.', 'invalid_duration');
   if (!Array.isArray(trip.readings) || !Array.isArray(trip.motion_readings) || trip.readings.length > 10000 || trip.motion_readings.length > 80000) return invalid('Trip exceeds the supported sensor limits. The full recording remains on this phone.', 'recording_limits');
   const gpsStream = ordered(trip.readings.map(row => {
     if (!finite(row.latitude) || Math.abs(row.latitude) > 90 || !finite(row.longitude) || Math.abs(row.longitude) > 180 ||

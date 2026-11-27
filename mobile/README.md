@@ -25,23 +25,22 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
-## Development build (background location, AB#66)
+## Background GPS on a phone
 
-Background location (recording while the screen is locked or you're in another app) does **not** work in Expo Go. Testing it needs a development build installed on a physical phone.
+Use Expo Go for foreground recording. For locked-screen or background GPS, build and install the app on a physical phone with the native location configuration. Set up the backend and `.env.local` first using the [root setup guide](../README.md).
 
-**iPhone (free Apple ID):** needs a Mac with Xcode and a USB cable.
-1. `npm install`
-2. `npx expo run:ios --device` and pick your iPhone. Sign in with your Apple ID in Xcode if asked, and set a bundle identifier when prompted.
-3. On the iPhone, trust the developer in Settings → General → VPN & Device Management.
-4. Free Apple ID builds stop opening after 7 days. Run step 2 again to reinstall.
+Run `npm ci` in `mobile`, then build for your device:
 
-**Android (free):** builds in the cloud with EAS from any computer.
-1. `npx eas-cli@latest build --profile development --platform android`
-2. Open the link it prints on the phone and install the app.
+- **iPhone** requires a Mac with Xcode and device signing configured. Run `npx expo run:ios --device` and select your iPhone.
+- **Android** requires Android Studio and the Android SDK. Enable USB debugging, connect your phone, and run `npx expo run:android --device`. From Windows PowerShell, use `npx.cmd`.
 
-**Permissions:** when a trip starts, the app asks for location "While Using", then "Always". Without "Always", trips only record while the app is open, and Home shows how to turn it on in Settings.
+See [Expo's local build guide](https://docs.expo.dev/guides/local-app-development/) for the platform setup.
 
-**Tested on:** _fill in device, OS version and date after testing (AB#69)._
+1. Start a trip in the installed app. Grant foreground and background location access. The background setting is **Always** on iPhone or **Allow all the time** on Android.
+2. Confirm that the Drive screen says **Background recording: on**. Lock the phone and move for a short interval.
+3. Unlock the phone and stop the trip. Check that it saves and that the route includes the segment travelled while locked.
+
+The background task records GPS. Motion readings can pause while the app is suspended, and the trip metadata records those gaps.
 ## Get a fresh project
 
 When you're ready, run:

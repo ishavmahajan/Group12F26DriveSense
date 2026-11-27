@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network';
 import { AppState } from 'react-native';
-import { tripTimingWarning } from '@/services/trip-upload-plan';
+import { MAX_TRIP_DURATION_MS, tripTimingWarning } from '@/services/trip-upload-plan';
 import { watchUploadConnection } from '@/services/upload-connection';
 import { classifyUploadError, describeUploadFailure } from '@/services/upload-errors';
 import { notifyTripsSynced } from '@/services/trip-sync-events';
@@ -49,6 +49,11 @@ export function useTripSession() {
   } = useGpsCapture();
   const motion = useMotionCapture();
   const getMotionMetadata = motion.getMetadata;
+  const stopMotionCapture = motion.stopCapture;
+  const stopRecording = useCallback(() => {
+    stopMotionCapture();
+    stopCapture();
+  }, [stopMotionCapture, stopCapture]);
   const [permissionDenied, setPermissionDenied] = useState(false);
     const [backgroundAsked, setBackgroundAsked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,9 +70,26 @@ export function useTripSession() {
 
   useEffect(() => {
     if (!isRecording || !startedAt) return;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [isRecording, startedAt]);
+    const deadline = Date.parse(startedAt) + MAX_TRIP_DURATION_MS;
+    let reachedLimit = false;
+    const checkClock = () => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= deadline && !reachedLimit) {
+        reachedLimit = true;
+        stopRecording();
+      }
+    };
+    const id = setInterval(checkClock, 1000);
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') checkClock();
+    });
+    checkClock();
+    return () => {
+      clearInterval(id);
+      listener.remove();
+    };
+  }, [isRecording, startedAt, stopRecording]);
 
     const completedTrip = useMemo(
     () =>
@@ -193,7 +215,7 @@ export function useTripSession() {
     const startMs = Date.parse(startedAt);
     if (!Number.isFinite(startMs)) return 0;
     const endMs = isRecording ? nowMs : endedAt ? Date.parse(endedAt) : startMs;
-    return Math.max(0, (endMs - startMs) / 1000);
+    return Math.max(0, Math.min(endMs - startMs, MAX_TRIP_DURATION_MS) / 1000);
   }, [endedAt, isRecording, nowMs, startedAt]);
 
   const lastReading = readings.at(-1) ?? null;
@@ -213,8 +235,7 @@ export function useTripSession() {
 
     try {
       if (isRecording) {
-        motion.stopCapture(); // motion stops with the trip
-        stopCapture();
+        stopRecording();
         return 'stopped' as const;
       }
 
@@ -252,6 +273,8 @@ export function useTripSession() {
     isRecording,
     // The stopped trip shown under Start/Stop (it has its own Retry)
     currentTripStartTime: completedTrip?.start_time ?? null,
+    reachedDurationLimit: completedTrip !== null &&
+      Date.parse(completedTrip.end_time) - Date.parse(completedTrip.start_time) === MAX_TRIP_DURATION_MS,
     busy,
     permissionDenied,
     canAskAgain,

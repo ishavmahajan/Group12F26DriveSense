@@ -2,17 +2,11 @@
 
 Mobile driver analytics proof of concept for SENG71000 — Systems Analysis and Design.
 
-DriveSense is planned to let drivers manually record trips using smartphone location and motion readings, review routes, and receive rule-based driving scores. Parents will be able to view results for authorized linked drivers.
+DriveSense lets drivers sign in, record trips using smartphone location and motion readings, and review saved trips and routes.
 
 ## Current status
 
-The development tools are set up:
-- Expo starter app tested on a physical iPhone.
-- Express backend with a working `/health` endpoint.
-- Backend TypeScript configuration.
-- Supabase project connection verified through its Auth settings endpoint.
-
-App login, database tables, recording, maps, scoring, driver linking, and the mobile-to-backend connection are not implemented yet. The Supabase connection test does not test database reads or writes.
+The app supports existing driver accounts, offline trip storage, and upload retries. Recordings are capped at two hours and saved through the usual trip flow. Rule-based scoring is experimental and requires separate configuration. See [automatic scoring](docs/automatic-scoring.md) for the current scoring capabilities and setup.
 
 ## Technology stack
 
@@ -20,8 +14,8 @@ App login, database tables, recording, maps, scoring, driver linking, and the mo
 | --- | --- |
 | React Native + Expo | Mobile interface and development tools |
 | TypeScript | Mobile and backend code |
-| Node.js + Express | API and planned trip analysis |
-| Supabase | Hosted PostgreSQL database and planned authentication |
+| Node.js + Express | Trip API and assessment processing |
+| Supabase | Hosted PostgreSQL database and authentication |
 | Git + GitHub | Version history and team collaboration |
 
 ## 1. Install prerequisites
@@ -49,33 +43,26 @@ The `.cmd` suffix avoids PowerShell script-policy errors. On macOS/Linux, use `n
 Accept the GitHub collaborator invitation first. Open a terminal in the folder where you want to keep the project, then run:
 
 ```powershell
-git clone https://github.com/ishavmahajan/DriveSense.git
+git clone https://github.com/ishavmahajan/Group12F26DriveSense.git DriveSense
 cd DriveSense
 code .
 ```
 
 Complete GitHub authentication if prompted. Do not run `git init` or create another Expo app: cloning downloads the existing project and Git history.
 
-## 3. Run the mobile app
+## 3. Configure Supabase and run the backend
 
-From the DriveSense root folder:
+For the shared Supabase project, ask the project owner to confirm that the migrations in [backend/sql](backend/sql) have been applied through `012`. For a new project, apply `001` through `012` once in numeric order in the Supabase SQL Editor. For an existing project, apply only the migrations that are still pending.
 
-```powershell
-cd mobile
-npm.cmd ci
-npx.cmd expo login
-npx.cmd expo start
+Each driver needs a confirmed Supabase Auth email/password account and a matching row in `public.drivers`. The project owner can copy the user's ID from **Authentication → Users** and run this in the SQL Editor, replacing the placeholders:
+
+```sql
+INSERT INTO public.drivers (driver_id, name)
+VALUES ('00000000-0000-0000-0000-000000000000', 'Test Driver')
+ON CONFLICT (driver_id) DO NOTHING;
 ```
 
-Sign in to Expo Go on your phone and Expo CLI on your PC using the same Expo account. Each teammate can use their own account; it does not need to match the project owner's account.
-
-Connect the phone and PC to the same Wi-Fi. Scan the QR code using the iPhone Camera app or the scanner in Expo Go on Android. The starter screen currently says "Welcome to Expo".
-
-Keep this terminal running. Press Ctrl+C to stop it.
-
-## 4. Configure and run the backend
-
-Open a second terminal at the DriveSense root:
+From the DriveSense root folder:
 
 ```powershell
 cd backend
@@ -87,11 +74,12 @@ Create a file named `.env` directly inside `backend`, beside `package.json`. Add
 ```env
 SUPABASE_URL=YOUR_SHARED_PROJECT_URL
 SUPABASE_PUBLISHABLE_KEY=YOUR_SHARED_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY=YOUR_SHARED_SECRET_KEY
+NODE_ENV=development
+ENABLE_DEV_TRIP_API=true
 ```
 
-Ask the project owner for the current shared project's URL and publishable key. Replace the placeholders with real values, save the file, and keep the setting names exactly as shown. Do not use `NEXT_PUBLIC_` prefixes with the current code.
-
-Everyone uses the same Supabase project. A separate project is not needed. The current setup does not need a database password or secret/service-role key. `.env` is excluded from Git; never commit credentials.
+Ask the project owner for the project URL and both keys. Keep the secret key in `backend/.env` and use the publishable key in the mobile configuration. Keep credentials out of Git. For a physical phone, also add `HOST=0.0.0.0` to `backend/.env` and use a trusted local network. The default bind address, `127.0.0.1`, is for local testing.
 
 Check that the file is ignored:
 
@@ -120,13 +108,40 @@ Start the backend:
 npm.cmd run dev
 ```
 
-Open http://localhost:3000/health in your PC browser. Expected response:
+Open `http://127.0.0.1:3000/health` in your PC browser. Expected response:
 
 ```json
 {"message":"Backend is working!"}
 ```
 
-The backend restarts when you save changes. Press Ctrl+C to stop it.
+Check that the authenticated trip API is mounted. This request should return HTTP 401 without a sign-in token.
+
+```powershell
+curl.exe -i http://127.0.0.1:3000/trips
+```
+
+Keep this terminal running. Press Ctrl+C to stop it.
+
+## 4. Configure and run the mobile app
+
+Open another terminal at the DriveSense root folder:
+
+```powershell
+cd mobile
+npm.cmd ci
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `mobile/.env.local` to the same project URL and publishable key used by the backend. For a physical phone, use `ipconfig` to find your PC's Wi-Fi IPv4 address, then set `EXPO_PUBLIC_API_URL` to that address with port 3000, for example `http://192.168.1.100:3000`. On a simulator, emulator, or local browser, remove that line to use the platform's local default.
+
+```powershell
+npx.cmd expo login
+npx.cmd expo start
+```
+
+Connect your phone and PC to the same Wi-Fi network. Sign in to Expo Go and Expo CLI with the same Expo account, then scan the QR code. In DriveSense, sign in with the provisioned driver account. Record and stop a short trip, then check that it appears in **History**. This verifies sign-in, driver provisioning, and a database write through the app.
+
+Use Expo Go for foreground recording. To test GPS while the screen is locked or another app is open, install a native debug build and grant background location access. See the [background GPS setup and phone test](mobile/README.md#background-gps-on-a-phone).
 
 ## Project folders
 
@@ -184,11 +199,13 @@ Supabase dashboard access is separate from GitHub access. Ask the project owner 
 | --- | --- |
 | `node` is not recognized | Install Node.js and reopen all VS Code windows. |
 | `npm.ps1` is blocked | Use `npm.cmd` and `npx.cmd`. |
-| Missing Supabase settings | Confirm `backend/.env` is saved, both values are filled, and names match the example. Run the test from `backend`. |
+| Missing Supabase settings | Check both keys and the project URL in `backend/.env`, then run the connection test from `backend`. |
+| `/health` works but `/trips` returns 404 | Check the two trip API settings in `backend/.env` and restart the backend. |
+| Sign-in works but trip upload fails | Check the database migrations and verify that the Auth user ID matches a row in `public.drivers`. |
 | Expo asks you to sign in | Sign into Expo Go and Expo CLI with the same account. |
 | Expo port is already in use | Stop the earlier server with Ctrl+C, or accept another port and scan the new QR code. |
 | Package audit warnings | Review them with the team; avoid running `npm audit fix --force` blindly because it can introduce breaking changes. |
-| Phone cannot reach the backend | `localhost` on a phone refers to the phone. Mobile-to-backend networking still needs to be configured. |
+| Phone cannot reach the backend | Open `http://<PC Wi-Fi IP>:3000/health` on the phone. Check the LAN URL, `HOST`, shared Wi-Fi, and whether Windows Firewall allows port 3000 on the private network. |
 
 ## Planned scope
 

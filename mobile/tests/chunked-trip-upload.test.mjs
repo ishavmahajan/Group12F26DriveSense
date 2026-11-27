@@ -18,7 +18,7 @@ const { createMotionCoverage } = load('services/motion-coverage');
 const legacyCalls = [];
 const { buildTripPayload, submitTrip } = load('services/trip-service', {
   './api-client': { authenticatedFetch: async (url, init, account) => { legacyCalls.push({ url, init, account }); return Response.json({ trip_id: randomUUID() }); } },
-  './upload-errors': errors, '@/config/api': { API_BASE_URL: 'https://example.invalid' }, './chunked-trip-upload': uploader,
+  './upload-errors': errors, '@/config/api': { API_BASE_URL: 'https://example.invalid' }, './chunked-trip-upload': uploader, './trip-upload-plan': plans,
 });
 const iso = ms => new Date(Date.UTC(2026, 10, 23, 12) + ms).toISOString();
 function recording(n = 2500, duration = 60000) {
@@ -60,6 +60,31 @@ test('60- and 120-minute payloads preserve all 10Hz motion, accuracy and determi
     for (const body of plan.bodies) { const c = JSON.parse(body); assert.ok(c.readings.length <= 1000 && c.motion_readings.length <= 1000); assert.ok(Buffer.byteLength(body) <= plans.CHUNK_BYTES); }
     assert.equal(chunks[0].readings[0].accuracy_m, 5); assert.equal(plans.planTripUpload(payload, id).bodies.join(''), plan.bodies.join('')); assert.deepEqual(trip, original);
   }
+});
+test('a delayed stop keeps the two-hour recording and clips readings and motion gaps at the deadline', () => {
+  const deadline = plans.MAX_TRIP_DURATION_MS;
+  const trip = recording(1, deadline + 5000);
+  const lateTime = iso(deadline + 1000);
+  trip.readings.push({ ...trip.readings[0], recorded_at: iso(deadline) },
+    { ...trip.readings[0], recorded_at: lateTime });
+  trip.motion_readings.push({ ...trip.motion_readings[0], recorded_at: lateTime });
+  trip.metadata.motion_gaps = [
+    { start_time: iso(deadline - 5000), end_time: trip.end_time, reason: 'background_suspended' },
+    { start_time: lateTime, end_time: trip.end_time, reason: 'unknown' },
+  ];
+
+  const payload = buildTripPayload({ startedAt: trip.start_time, endedAt: trip.end_time,
+    readings: trip.readings, motionReadings: trip.motion_readings, metadata: trip.metadata });
+
+  assert.equal(payload.end_time, iso(deadline));
+  assert.equal(payload.readings.length, 2);
+  assert.equal(payload.readings[1].recorded_at, iso(deadline));
+  assert.equal(payload.motion_readings.length, 1);
+  assert.equal(payload.metadata.motion_gaps.filter(gap => gap.reason === 'background_suspended').length, 1);
+  assert.equal(payload.metadata.motion_gaps[0].end_time, iso(deadline));
+  assert.equal(payload.metadata.motion_gaps.some(gap => gap.start_time >= iso(deadline)), false);
+  assert.equal(trip.metadata.motion_gaps[0].end_time, trip.end_time);
+  assert.doesNotThrow(() => plans.planTripUpload(payload, randomUUID()));
 });
 test('a lost chunk response resumes from server progress with a fresh uploader instance', async () => {
   const s = server(), trip = recording(), id = randomUUID(); s.lose('/chunks/0');

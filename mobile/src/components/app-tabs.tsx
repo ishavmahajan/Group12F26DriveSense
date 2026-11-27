@@ -13,10 +13,10 @@ export default function AppTabs() {
         selected: { color: TripColors.green },
       }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Drive</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf={{ default: 'house', selected: 'house.fill' }}
-          md={{ default: 'home', selected: 'home' }}
+          sf={{ default: 'car', selected: 'car.fill' }}
+          md={{ default: 'directions_car', selected: 'directions_car' }}
         />
       </NativeTabs.Trigger>
 

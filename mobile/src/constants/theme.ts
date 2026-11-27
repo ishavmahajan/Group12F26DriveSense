@@ -78,3 +78,18 @@ export const TripColors = {
   avatar: '#F4F6F8',
   avatarBorder: '#E6E9EE',
 } as const;
+
+export const DriveColors = {
+  background: '#F6F7F2',
+  surface: '#FFFFFF',
+  text: '#182921',
+  secondaryText: '#52685D',
+  border: '#DADED7',
+  primary: '#176545',
+  primarySoft: '#E6F2E9',
+  panel: '#182B23',
+  panelText: '#EEF8EE',
+  panelSecondaryText: '#C3D8CB',
+  accent: '#CBF78C',
+  accentText: '#172A1E',
+} as const;
