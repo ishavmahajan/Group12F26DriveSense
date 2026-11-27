@@ -5,6 +5,7 @@ import type { GpsReading } from '@/hooks/use-gps-capture';
 import type { MotionReading } from '@/hooks/use-motion-capture';
 import type { UploadMetadata } from '@/types/trip-upload';
 import { createChunkedTripUploader } from './chunked-trip-upload';
+import { MAX_TRIP_DURATION_MS } from './trip-upload-plan';
 
 // Saved recording. Versioned recordings use the chunk upload protocol.
 export type TripPayload = {
@@ -37,10 +38,13 @@ export function buildTripPayload({
   if (!startedAt || !endedAt) return null; // still running, or never started
 
   const startMs = Date.parse(startedAt);
-  const endMs = Date.parse(endedAt);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+  const stoppedMs = Date.parse(endedAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(stoppedMs) || stoppedMs < startMs) {
     return null;
   }
+  // A suspended app may only process the stop after the recording deadline.
+  const endMs = Math.min(stoppedMs, startMs + MAX_TRIP_DURATION_MS);
+  const endTime = endMs === stoppedMs ? endedAt : new Date(endMs).toISOString();
 
   // Exclude cached fixes and callbacks outside this recording window.
   const inTrip = (recordedAt: string) => {
@@ -52,7 +56,13 @@ export function buildTripPayload({
   const quality: UploadMetadata = metadata ? { ...metadata, motion_gaps: [...metadata.motion_gaps] }
     : { requested_motion_hz: 10, motion_unit: 'g', recording_mode: 'foreground',
       motion_sensor_available_at_start: false, motion_gaps: endMs > startMs
-        ? [{ start_time: startedAt, end_time: endedAt, reason: 'unknown' }] : [] };
+        ? [{ start_time: startedAt, end_time: endTime, reason: 'unknown' }] : [] };
+  if (endMs < stoppedMs) {
+    quality.motion_gaps = quality.motion_gaps.flatMap(gap => {
+      if (Date.parse(gap.start_time) >= endMs) return [];
+      return [Date.parse(gap.end_time) > endMs ? { ...gap, end_time: endTime } : gap];
+    });
+  }
   // Sampling pauses may happen without a background notification. Keep those
   // unavailable intervals explicit too; never fill them with invented motion.
   if (quality.motion_sensor_available_at_start) {
@@ -66,7 +76,7 @@ export function buildTripPayload({
   }
   return {
     start_time: startedAt,
-    end_time: endedAt,
+    end_time: endTime,
     readings: readings.filter((reading) => inTrip(reading.recorded_at)),
     motion_readings: keptMotion,
     upload_schema_version: 1,

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function load(file, imports = {}) {
+function load(file, imports = {}, globals = {}) {
   const exports = {};
   const code = ts.transpileModule(readFileSync(new URL(`../src/${file}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -12,7 +12,7 @@ function load(file, imports = {}) {
   vm.runInNewContext(code, { exports, require(name) {
     if (!(name in imports)) throw Error(`Unexpected import: ${name}`);
     return imports[name];
-  }, console: { log() {}, warn() {} }, __DEV__: false, setInterval, clearInterval, Date, Headers, Response });
+  }, console: { log() {}, warn() {} }, __DEV__: false, setInterval, clearInterval, Date, Headers, Response, ...globals });
   return exports;
 }
 const connection = load('services/upload-connection', { './reconnect-detector': load('services/reconnect-detector') });
@@ -23,13 +23,27 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a, b)
 
 // Run the actual hook and saver with native subscriptions and a small hook
 // scheduler replaced. Physical OS event delivery still needs a device check.
-function fixture({ upload = async () => { throw Error('offline'); }, initialRead } = {}) {
+function fixture({ upload = async () => { throw Error('offline'); }, initialRead, recording = false } = {}) {
   const slots = [], effects = [], networkListeners = new Set(), appListeners = new Set();
   const attempts = [], synced = [], locals = new Map();
   let cursor = 0, scheduled = false, dead = false, owner = 'A', active = 'active';
   let networkState = offline, delayedRead = initialRead, current, ids = 0, notices = 0;
-  const capture = { startedAt: '2026-11-23T10:00:00.000Z', endedAt: '2026-11-23T10:01:00.000Z', readings: [], isRecording: false };
-  const payload = { start_time: capture.startedAt, end_time: capture.endedAt, readings: [], motion_readings: [] };
+  const durationLimit = 7200000;
+  const stops = [];
+  const intervals = new Set();
+  const capture = {
+    startedAt: '2026-11-23T10:00:00.000Z',
+    endedAt: recording ? null : '2026-11-23T10:01:00.000Z',
+    readings: [],
+    isRecording: recording,
+    stopCapture() {
+      stops.push('gps');
+      capture.endedAt = new Date(now).toISOString();
+      capture.isRecording = false;
+      schedule();
+    },
+  };
+  let now = Date.parse(capture.startedAt);
   const changed = (a, b) => !a || !b || a.length !== b.length || a.some((v, i) => !Object.is(v, b[i]));
   const schedule = () => { if (!scheduled && !dead) { scheduled = true; queueMicrotask(() => { scheduled = false; if (!dead) render(); }); } };
   const memo = (fn, deps) => { const i = cursor++, old = slots[i]; if (!old || changed(old.deps, deps)) slots[i] = { value: fn(), deps }; return slots[i].value; };
@@ -48,7 +62,8 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     addNetworkStateListener(fn) { networkListeners.add(fn); return { remove: () => networkListeners.delete(fn) }; },
   };
   const AppState = { get currentState() { return active; }, addEventListener(_, fn) { appListeners.add(fn); return { remove: () => appListeners.delete(fn) }; } };
-  const motion = { readings: [], getMetadata: () => ({}), getReadings: () => [], stopCapture() {}, async startCapture() {} };
+  const motion = { readings: [], getMetadata: () => ({}), getReadings: () => [],
+    stopCapture() { stops.push('motion'); }, async startCapture() {} };
   const { useTripSession } = load('hooks/use-trip-session', {
     react, 'expo-crypto': { randomUUID: () => `client-${++ids}` }, 'expo-network': network, 'react-native': { AppState },
     '@/auth/account-activity': { beginAccountActivity: () => () => {} },
@@ -56,18 +71,27 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     '@/hooks/use-location-permission': { useLocationPermission: () => ({}) },
     '@/hooks/use-motion-capture': { useMotionCapture: () => motion },
     '@/hooks/use-recording-account': { useRecordingAccountId: () => owner },
-    '@/services/trip-service': { buildTripPayload: () => payload,
+    '@/services/trip-service': {
+      buildTripPayload: ({ startedAt, endedAt }) => endedAt && {
+        start_time: startedAt, end_time: new Date(Math.min(Date.parse(endedAt), Date.parse(startedAt) + durationLimit)).toISOString(),
+        readings: [], motion_readings: [],
+      },
       async submitTrip(trip, id, account) { attempts.push({ trip, id, account }); return upload(attempts.length); } },
-    '@/services/save-recorded-trip': saver, '@/services/trip-upload-plan': { tripTimingWarning: () => null }, '@/services/upload-connection': connection, '@/services/upload-errors': errors,
+    '@/services/save-recorded-trip': saver, '@/services/trip-upload-plan': { MAX_TRIP_DURATION_MS: durationLimit, tripTimingWarning: () => null }, '@/services/upload-connection': connection, '@/services/upload-errors': errors,
     '@/services/trip-sync-events': { notifyTripsSynced: () => { notices++; } },
     '@/storage/local-trips': { listLocalTrips: async () => [], async saveLocalTrip(account, trip, id) {
       const key = `${account}/${trip.start_time}`; if (!locals.has(key)) locals.set(key, { clientTripId: id }); return locals.get(key);
     }, async markLocalTripSynced(...args) { synced.push(args); } },
     '@/utils/trip-metrics': Object.fromEntries(['distanceKm', 'formatClock', 'formatDistanceKm', 'formatSpeedKmh', 'speedKmh'].map(name => [name, () => 0])),
+  }, {
+    Date: class extends Date { static now() { return now; } },
+    setInterval(fn) { intervals.add(fn); return fn; },
+    clearInterval(fn) { intervals.delete(fn); },
   });
   function render() { cursor = 0; current = useTripSession(); while (effects.length) effects.shift()(); }
   render();
-  return { attempts, synced, locals, current: () => current, notices: () => notices,
+  return { attempts, synced, locals, stops, current: () => current, notices: () => notices,
+    advance(ms, tick = true) { now += ms; if (tick) [...intervals].forEach(fn => fn()); },
     network(state) { networkState = state; [...networkListeners].forEach(fn => fn(state)); },
     app(state) { active = state; [...appListeners].forEach(fn => fn(state)); },
     silentNetwork(state) { networkState = state; }, delayRead(value) { delayedRead = value; }, account(value) { owner = value; render(); },
@@ -75,6 +99,34 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     listeners: () => networkListeners.size + appListeners.size,
   };
 }
+
+test('the recording clock stops both sensors once and saves at the two-hour deadline', async () => {
+  const f = fixture({ recording: true, upload: async () => 'server-trip' });
+  f.advance(7199999);
+  await settle();
+  assert.equal(f.current().isRecording, true);
+
+  f.advance(1);
+  await settle();
+  assert.deepEqual(f.stops, ['motion', 'gps']);
+  assert.equal(f.current().reachedDurationLimit, true);
+  assert.equal(f.current().saveStatus, 'saved');
+  assert.equal(f.attempts.length, 1);
+  f.dispose();
+});
+
+test('returning from background stops an overdue recording even when the timer was suspended', async () => {
+  const f = fixture({ recording: true, upload: async () => 'server-trip' });
+  f.app('background');
+  f.advance(7205000, false);
+  assert.equal(f.current().isRecording, true);
+
+  f.app('active');
+  await settle();
+  assert.deepEqual(f.stops, ['motion', 'gps']);
+  assert.equal(f.attempts[0].trip.end_time, '2026-11-23T12:00:00.000Z');
+  f.dispose();
+});
 
 test('the stopped Home trip uploads on reconnect with its saved ID and no duplicate online uploads', async () => {
   const f = fixture({ upload: async n => { if (n === 1) throw Error('offline'); return 'server-trip'; } });

@@ -15,7 +15,7 @@ import { ThemedText } from './themed-text';
 import { Spacing, TripColors } from '@/constants/theme';
 
 const ICONS = {
-  Home: { ios: 'house.fill', android: 'home', web: 'home' },
+  Drive: { ios: 'car.fill', android: 'directions_car', web: 'directions_car' },
   History: { ios: 'clock', android: 'schedule', web: 'schedule' },
   Settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
 } as const;
@@ -27,7 +27,7 @@ export default function AppTabs() {
       <TabList asChild>
         <TabBar>
           <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+            <TabButton>Drive</TabButton>
           </TabTrigger>
           <TabTrigger name="history" href="/history" asChild>
             <TabButton>History</TabButton>
@@ -50,8 +50,8 @@ function TabBar({ children, style, ...props }: TabListProps) {
 }
 
 function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>) {
-  const label = typeof children === 'string' ? children : 'Home';
-  const icon = ICONS[label as keyof typeof ICONS] ?? ICONS.Home;
+  const label = typeof children === 'string' ? children : 'Drive';
+  const icon = ICONS[label as keyof typeof ICONS] ?? ICONS.Drive;
   const color = isFocused ? TripColors.green : TripColors.muted;
 
   return (
