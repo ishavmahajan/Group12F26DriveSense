@@ -91,7 +91,7 @@ export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, opti
         const { value, deductions } = scoreFormula(result.distanceKm, result.accelerationEvents, result.brakingEvents, 0);
         return { trip_id: trip.trip_id, source: "rule_based", value,
           scored_at: new Date(now()).toISOString(), details: {
-            engine_version: "drivesense-v1", rule_version: "rules-v2-gps-fallback", status: "sufficient",
+            engine_version: "drivesense-v1", rule_version: "rules-v3-gps-70", status: "sufficient",
             reasons: [], deductions, events: [],
             gps_smoothness: { acceleration_events: result.accelerationEvents, braking_events: result.brakingEvents },
             coverage: { ...coverage, distance_km: result.distanceKm, gps_seconds: result.coverage * coverage.trip_seconds,
@@ -105,7 +105,7 @@ export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, opti
       confirmed.filter(event => event.type === "harsh_braking").length,
       speeding.events.reduce((sum, event) => sum + event.speeding_seconds, 0));
     return { trip_id: trip.trip_id, source: "rule_based", value: reasons.length ? null : formula.value,
-      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: options.gpsFallback ? "rules-v2-gps-fallback" : "rules-v1-proposed",
+      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: options.gpsFallback ? "rules-v3-gps-70" : "rules-v1-proposed",
         status: reasons.length ? "insufficient_data" : "sufficient", reasons, deductions: formula.deductions, coverage,
         events: [...detected.events, ...speeding.events].sort((a, b) => a.start_time.localeCompare(b.start_time) || a.type.localeCompare(b.type)) } };
   } };
