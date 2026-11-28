@@ -44,7 +44,7 @@ function validDetails(v: unknown, sufficient: boolean): v is AssessmentDetails {
     v.reasons.length > 20 || !v.reasons.every(reason => typeof reason === 'string' && reason.length <= 100) ||
     (sufficient ? v.reasons.length !== 0 : v.reasons.length === 0)) return false;
   const gps = v.gps_smoothness;
-  if (gps !== undefined && (!sufficient || v.rule_version !== 'rules-v2-gps-fallback' || !object(gps) ||
+  if (gps !== undefined && (!sufficient || (v.rule_version !== 'rules-v2-gps-fallback' && v.rule_version !== 'rules-v3-gps-70') || !object(gps) ||
     !nonnegative(gps.acceleration_events) || !Number.isSafeInteger(gps.acceleration_events) ||
     !nonnegative(gps.braking_events) || !Number.isSafeInteger(gps.braking_events))) return false;
   const d = v.deductions, c = v.coverage;
@@ -78,7 +78,7 @@ export function parseTripScore(value: unknown, tripId: string): TripScore {
 }
 
 export function needsVersionUpgrade(score: SavedScore): boolean {
-  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== 'rules-v2-gps-fallback';
+  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== 'rules-v3-gps-70';
 }
 export function scoringStatusLabel(status: string): string {
   return ({ pending: 'Score queued', processing: 'Scoring in progress', completed: 'Assessment ready',

@@ -1,3 +1,5 @@
+export const MIN_GPS_SPEED_COVERAGE = 0.7;
+
 type SpeedSample = { recorded_at: string; speed_mps?: number | null };
 
 export function assessGpsSpeed(
@@ -74,7 +76,7 @@ export function assessGpsSpeed(
 
   const coverage = tripSeconds > 0 ? observedSeconds / tripSeconds : 0;
   const eligible = tripSeconds >= 60 && tripSeconds <= 7200 &&
-    coverage >= 0.8 && movingSeconds >= 30 && distanceKm >= 0.5;
+    coverage >= MIN_GPS_SPEED_COVERAGE && movingSeconds >= 30 && distanceKm >= 0.5;
   const deductions = (2 * accelerationEvents + 3 * brakingEvents) / Math.max(1, distanceKm);
 
   return {

@@ -35,7 +35,7 @@ const scoringService =
             enabled: process.env.TOMTOM_SPEED_LIMITS_ENABLED === "true",
             apiKey: process.env.TOMTOM_API_KEY, maxRequests: 8, timeoutMs: 8000,
           }), { gpsFallback: true }),
-          scoringAttempts, "rules-v2-gps-fallback")
+          scoringAttempts, "rules-v3-gps-70")
       : undefined;
 
 const scoringQueryService = createScoringQueryService(

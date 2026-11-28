@@ -1,3 +1,4 @@
+import { MIN_GPS_SPEED_COVERAGE } from "../scoring/gps-speed-assessment";
 import type { RuleBasedScore } from "../types/rule-based-score";
 import { scoreFormula } from "../scoring/rule-based-scoring-adapter";
 import { timestamp } from "./trip-upload-validation";
@@ -9,7 +10,7 @@ export function isRuleBasedScore(value: unknown, tripId: string): value is RuleB
   if (!object(value) || value.source !== "rule_based" || typeof value.trip_id !== "string" ||
     value.trip_id.toLowerCase() !== tripId.toLowerCase() || !timestamp(value.scored_at) || !object(value.details)) return false;
   const d = value.details, c = d.coverage;
-  if (d.engine_version !== "drivesense-v1" || !["rules-v1-proposed", "rules-v2-gps-fallback"].includes(d.rule_version) ||
+  if (d.engine_version !== "drivesense-v1" || !["rules-v1-proposed", "rules-v2-gps-fallback", "rules-v3-gps-70"].includes(d.rule_version) ||
     !["sufficient", "insufficient_data"].includes(d.status) || !Array.isArray(d.reasons) ||
     new Set(d.reasons).size !== d.reasons.length || !Array.isArray(d.events) || d.events.length > 10000 || !object(c) || !object(d.deductions)) return false;
   for (const key of ["trip_seconds", "distance_km", "gps_seconds", "moving_seconds", "motion_seconds", "known_limit_seconds", "gps_fraction"]) {
@@ -23,8 +24,9 @@ export function isRuleBasedScore(value: unknown, tripId: string): value is RuleB
   }
   if (d.gps_smoothness !== undefined) {
     const gps = d.gps_smoothness;
-    if (d.rule_version !== "rules-v2-gps-fallback" || d.status !== "sufficient" || d.reasons.length || d.events.length ||
-      c.trip_seconds < 60 || c.distance_km < 0.5 || c.gps_fraction < 0.8 || c.moving_seconds < 30 ||
+    const minimumCoverage = d.rule_version === "rules-v2-gps-fallback" ? 0.8 : MIN_GPS_SPEED_COVERAGE;
+    if (!["rules-v2-gps-fallback", "rules-v3-gps-70"].includes(d.rule_version) || d.status !== "sufficient" || d.reasons.length || d.events.length ||
+      c.trip_seconds < 60 || c.distance_km < 0.5 || c.gps_fraction < minimumCoverage || c.moving_seconds < 30 ||
       c.motion_seconds !== 0 || c.known_limit_seconds !== 0 || !object(gps) ||
       !nonnegative(gps.acceleration_events) || !Number.isSafeInteger(gps.acceleration_events) ||
       !nonnegative(gps.braking_events) || !Number.isSafeInteger(gps.braking_events) ||
