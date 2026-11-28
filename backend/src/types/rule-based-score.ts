@@ -5,7 +5,8 @@ export type AssessmentReason = "trip_too_short" | "distance_too_short" | "gps_co
   "motion_coverage_low" | "road_limit_coverage_low" | "motion_preparation_required";
 export type RuleBasedDetails = {
   engine_version: "drivesense-v1";
-  rule_version: "rules-v1-proposed";
+  rule_version: "rules-v1-proposed" | "rules-v2-gps-fallback";
+  gps_smoothness?: { acceleration_events: number; braking_events: number };
   status: "sufficient" | "insufficient_data";
   reasons: AssessmentReason[];
   deductions: { acceleration: number; braking: number; speeding: number; total: number };
