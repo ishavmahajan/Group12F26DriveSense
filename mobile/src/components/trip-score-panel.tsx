@@ -13,7 +13,7 @@ export function TripScorePanel({ tripId }: { tripId: string }) {
   const details = saved?.details;
   const canRetry = result?.scoring_status === 'failed' && !!result.failure_code && retryableScoreFailures.includes(result.failure_code);
   const canUpgrade = !!saved && needsVersionUpgrade(saved);
-  const source = saved?.source === 'mock' ? 'Demo score · not a real driving assessment' : saved?.source === 'external' ? 'External score' : 'Experimental rule-based assessment';
+  const source = details?.gps_smoothness ? 'GPS speed smoothness' : saved?.source === 'mock' ? 'Demo score · not a real driving assessment' : saved?.source === 'external' ? 'External score' : 'Experimental rule-based assessment';
   return (
     <View style={styles.card}>
       <View style={styles.heading}>
@@ -26,7 +26,12 @@ export function TripScorePanel({ tripId }: { tripId: string }) {
         <Text style={styles.source}>{source}</Text>
         {saved.value !== null ? <Text style={styles.value} accessibilityLabel={`Score ${saved.value} out of 100`}>{saved.value}<Text style={styles.outOf}> / 100</Text></Text> :
           <Text style={styles.noScore}>No numeric score</Text>}
-        {details ? <>
+        {details?.gps_smoothness ? <>
+          <Text style={styles.copy}>Speed coverage: {Math.round(details.coverage.gps_fraction * 100)}% · Estimated distance: {details.coverage.distance_km.toFixed(2)} km</Text>
+          <Text style={styles.copy}>Harsh acceleration estimates: {details.gps_smoothness.acceleration_events} · Harsh braking estimates: {details.gps_smoothness.braking_events}</Text>
+          <Text style={styles.copy}>Accelerometer and posted speed-limit checks unavailable for this score.</Text>
+          <Text style={styles.version}>{details.engine_version} · {details.rule_version}</Text>
+        </> : details ? <>
           {details.reasons.map(reason => <Text key={reason} style={styles.copy}>• {assessmentReasons[reason] ?? 'Some driving evidence could not be verified.'}</Text>)}
           <Text style={styles.section}>Coverage</Text>
           <Text style={styles.copy}>Usable distance: {details.coverage.distance_km.toFixed(2)} km</Text>

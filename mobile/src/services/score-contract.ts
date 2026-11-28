@@ -19,6 +19,7 @@ export type AssessmentDetails = {
   deductions: { acceleration: number; braking: number; speeding: number; total: number };
   coverage: { distance_km: number; gps_fraction: number; motion_fraction: number | null; road_limit_fraction: number | null };
   events: ScoreEvent[];
+  gps_smoothness?: { acceleration_events: number; braking_events: number };
 };
 export type SavedScore = {
   trip_id: string; value: number | null; source: 'rule_based' | 'mock' | 'external'; scored_at: string;
@@ -42,6 +43,10 @@ function validDetails(v: unknown, sufficient: boolean): v is AssessmentDetails {
     v.status !== (sufficient ? 'sufficient' : 'insufficient_data') || !Array.isArray(v.reasons) ||
     v.reasons.length > 20 || !v.reasons.every(reason => typeof reason === 'string' && reason.length <= 100) ||
     (sufficient ? v.reasons.length !== 0 : v.reasons.length === 0)) return false;
+  const gps = v.gps_smoothness;
+  if (gps !== undefined && (!sufficient || v.rule_version !== 'rules-v2-gps-fallback' || !object(gps) ||
+    !nonnegative(gps.acceleration_events) || !Number.isSafeInteger(gps.acceleration_events) ||
+    !nonnegative(gps.braking_events) || !Number.isSafeInteger(gps.braking_events))) return false;
   const d = v.deductions, c = v.coverage;
   return object(d) && ['acceleration', 'braking', 'speeding', 'total'].every(key => nonnegative(d[key])) &&
     Math.abs((d.acceleration as number) + (d.braking as number) + (d.speeding as number) - (d.total as number)) < 0.000001 &&
@@ -73,7 +78,7 @@ export function parseTripScore(value: unknown, tripId: string): TripScore {
 }
 
 export function needsVersionUpgrade(score: SavedScore): boolean {
-  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== 'rules-v1-proposed';
+  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== 'rules-v2-gps-fallback';
 }
 export function scoringStatusLabel(status: string): string {
   return ({ pending: 'Score queued', processing: 'Scoring in progress', completed: 'Assessment ready',

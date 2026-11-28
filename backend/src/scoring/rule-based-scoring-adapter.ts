@@ -1,3 +1,4 @@
+import { assessGpsSpeed } from "./gps-speed-assessment";
 import type { ScoringAdapter, ScoringInput } from "../types/scoring";
 import type { AssessmentReason, RuleBasedScore } from "../types/rule-based-score";
 import { detectDrivingEvents, type ForwardAcceleration } from "./driving-event-detector";
@@ -27,6 +28,7 @@ function overlapSeconds(left: Interval[], right: Interval[]): number {
 export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, options: {
   prepareMotion?: (trip: ScoringInput) => Promise<ForwardAcceleration[]>;
   now?: () => number;
+  gpsFallback?: boolean;
 } = {}): ScoringAdapter {
   const now = options.now ?? Date.now;
   return { async score(trip): Promise<RuleBasedScore> {
@@ -83,12 +85,27 @@ export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, opti
     if (coverage.motion_fraction === null || coverage.motion_fraction < 0.8) reasons.push("motion_coverage_low");
     if (coverage.road_limit_fraction === null || coverage.road_limit_fraction < 0.8) reasons.push("road_limit_coverage_low");
     if (!prepared.some(row => row.gravity_removed && row.direction_verified)) reasons.push("motion_preparation_required");
+    if (options.gpsFallback && reasons.length) {
+      const result = assessGpsSpeed(gps, trip.start_time, trip.end_time);
+      if (result.value !== null) {
+        const { value, deductions } = scoreFormula(result.distanceKm, result.accelerationEvents, result.brakingEvents, 0);
+        return { trip_id: trip.trip_id, source: "rule_based", value,
+          scored_at: new Date(now()).toISOString(), details: {
+            engine_version: "drivesense-v1", rule_version: "rules-v2-gps-fallback", status: "sufficient",
+            reasons: [], deductions, events: [],
+            gps_smoothness: { acceleration_events: result.accelerationEvents, braking_events: result.brakingEvents },
+            coverage: { ...coverage, distance_km: result.distanceKm, gps_seconds: result.coverage * coverage.trip_seconds,
+              gps_fraction: result.coverage, moving_seconds: result.movingSeconds,
+              motion_seconds: 0, known_limit_seconds: 0, motion_fraction: 0, road_limit_fraction: 0 },
+          } };
+      }
+    }
     const confirmed = detected.events.filter(event => event.evidence === "confirmed");
     const formula = scoreFormula(distanceKm, confirmed.filter(event => event.type === "harsh_acceleration").length,
       confirmed.filter(event => event.type === "harsh_braking").length,
       speeding.events.reduce((sum, event) => sum + event.speeding_seconds, 0));
     return { trip_id: trip.trip_id, source: "rule_based", value: reasons.length ? null : formula.value,
-      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: "rules-v1-proposed",
+      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: options.gpsFallback ? "rules-v2-gps-fallback" : "rules-v1-proposed",
         status: reasons.length ? "insufficient_data" : "sufficient", reasons, deductions: formula.deductions, coverage,
         events: [...detected.events, ...speeding.events].sort((a, b) => a.start_time.localeCompare(b.start_time) || a.type.localeCompare(b.type)) } };
   } };

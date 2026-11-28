@@ -34,8 +34,8 @@ const scoringService =
           createRuleBasedScoringAdapter(createTomTomSpeedLimitProvider({
             enabled: process.env.TOMTOM_SPEED_LIMITS_ENABLED === "true",
             apiKey: process.env.TOMTOM_API_KEY, maxRequests: 8, timeoutMs: 8000,
-          })),
-          scoringAttempts, "rules-v1-proposed")
+          }), { gpsFallback: true }),
+          scoringAttempts, "rules-v2-gps-fallback")
       : undefined;
 
 const scoringQueryService = createScoringQueryService(
