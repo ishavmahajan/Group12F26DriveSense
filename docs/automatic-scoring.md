@@ -43,9 +43,10 @@ HTTP endpoints. This does not enable a production API deployment.
 
 TomTom remains separately opt-in with a server-only key. Account/provider
 licensing and deployment controls from `speed-limit-integration.md` still apply.
-Current capture lacks trusted gravity/orientation preparation; raw-only trips
-produce a stored `insufficient_data` result, even with automatic scoring enabled.
-Do not enable this expecting numeric scores from current raw capture.
+Current capture lacks trusted gravity/orientation preparation. When the GPS
+fallback meets its coverage, duration and distance requirements, it produces a
+numeric GPS assessment. Trips with too little usable data still produce a stored
+`insufficient_data` result.
 
 ## Durable execution
 
@@ -115,7 +116,7 @@ it never presents the archived demo as a real score. Repeated upgrade requests
 cannot repeatedly archive a current-version result. General history browsing is
 not exposed through this revision.
 
-Current version identity is `drivesense-v1` / `rules-v1-proposed`. Enabling a new
+Current version identity is `drivesense-v1` / `rules-v4-gps-speeding`. Enabling a new
 engine requires coordinated database constraints, calculator/validator and
 lifecycle version checks; changing an environment variable does not migrate
 old assessments. Missing preparation/data needs a new recording or a reviewed
