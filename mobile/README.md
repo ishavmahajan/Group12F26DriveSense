@@ -41,6 +41,26 @@ See [Expo's local build guide](https://docs.expo.dev/guides/local-app-developmen
 3. Unlock the phone and stop the trip. Check that it saves and that the route includes the segment travelled while locked.
 
 The background task records GPS. Motion readings can pause while the app is suspended, and the trip metadata records those gaps.
+
+### Record the locked-screen and battery test
+
+Test on the native development build with the phone unplugged. Record the phone
+model, OS, build or commit, and starting battery percentage. Note when you lock
+and unlock the screen. After stopping the trip, record the ending battery
+percentage and check the saved route in History.
+
+| Evidence | Result |
+| --- | --- |
+| Phone model, OS, build or commit | |
+| Background recording showed On before locking | |
+| Locked duration | |
+| Starting and ending battery percentages and percentage-point change | |
+| Saved route includes the segment travelled while locked | |
+| Gaps in the locked segment or save errors | |
+
+Post the results to AB#69. If the displayed battery level stays the same, record
+a zero-point change over the test duration.
+
 ## Get a fresh project
 
 When you're ready, run:
