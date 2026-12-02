@@ -52,7 +52,7 @@ Complete GitHub authentication if prompted. Do not run `git init` or create anot
 
 ## 3. Configure Supabase and run the backend
 
-For the shared Supabase project, ask the project owner to confirm that the migrations in [backend/sql](backend/sql) have been applied through `012`. For a new project, apply `001` through `012` once in numeric order in the Supabase SQL Editor. For an existing project, apply only the migrations that are still pending.
+For the shared Supabase project, confirm that the migrations in [backend/sql](backend/sql) have been applied through `015`. For a new project, apply `001` through `015` once in numeric order in the Supabase SQL Editor. For an existing project, apply only the migrations that are still pending.
 
 Each driver needs a confirmed Supabase Auth email/password account and a matching row in `public.drivers`. The project owner can copy the user's ID from **Authentication → Users** and run this in the SQL Editor, replacing the placeholders:
 

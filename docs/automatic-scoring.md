@@ -7,7 +7,14 @@ upload status or removes GPS/motion readings. Staging uploads are not scored.
 
 ## Setup
 
-Apply migrations 001–012 in order. Migration 012 creates `scoring_jobs`,
+Apply migrations 001–015 in order. Migration 015 adds the GPS driving score version
+and allows older assessments to be recalculated from Trip Details. GPS scores
+use the existing 70% speed-data threshold. Confirmed TomTom speeding events
+lower the GPS driving score by at least one point if smoothness is above zero.
+The app shows the share of usable moving time with verified limits. Without
+verified limits it displays only GPS smoothness.
+
+Migration 012 creates `scoring_jobs`,
 `driving_score_history`, a trip trigger and three service-role-only RPCs:
 
 - `claim_scoring_job(uuid)`

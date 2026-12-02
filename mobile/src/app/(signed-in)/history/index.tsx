@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HistoryLoading, HistoryMessage, HistoryRefreshError } from '@/components/history-state';
 import { TripListItem } from '@/components/trip-list-item';
-import { BottomTabInset, Spacing, TripColors } from '@/constants/theme';
+import { ScreenColumn, Spacing, TripColors } from '@/constants/theme';
 import { useCompletedTrips } from '@/hooks/use-completed-trips';
 import { useLocalPendingTrips } from '@/hooks/use-local-pending-trips';
 import { useRecordingAccountId } from '@/hooks/use-recording-account';
@@ -113,8 +113,7 @@ export default function HistoryScreen() {
           ItemSeparatorComponent={ListSeparator}
           ListHeaderComponent={
             <View style={styles.header}>
-              <Text style={styles.kicker}>Trip Tracker</Text>
-              <Text style={styles.title}>History</Text>
+              <Text style={styles.title} accessibilityRole="header">Trip history</Text>
               {hasTrips ? (
                 <Text style={styles.subtitle}>{countLine(trips.length, pendingCount)}</Text>
               ) : null}
@@ -170,25 +169,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    // Lets the empty, loading and error states fill the screen below the header
+    ...ScreenColumn,
     flexGrow: 1,
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingTop: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.four,
   },
   header: {
     gap: Spacing.two,
     marginBottom: Spacing.four,
-  },
-  kicker: {
-    color: '#9AA3B5',
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
   },
   title: {
     color: TripColors.text,
@@ -198,7 +184,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   subtitle: {
-    color: TripColors.muted,
+    color: TripColors.green,
+    fontWeight: '600',
     fontSize: 15,
     lineHeight: 22,
   },

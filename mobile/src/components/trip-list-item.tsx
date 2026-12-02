@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TripColors } from '@/constants/theme';
 import type { CompletedTrip } from '@/types/trip';
@@ -54,7 +54,7 @@ export function TripListItem({ trip, pending, onPress }: TripListItemProps) {
       {pending ? null : (
         <SymbolView
           name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-          tintColor="#C5CAD3"
+          tintColor={TripColors.muted}
           size={12}
         />
       )}
@@ -95,18 +95,8 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 10,
     paddingVertical: 14,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 6px 20px rgba(21, 27, 40, 0.05)',
-      },
-      default: {
-        shadowColor: '#151B28',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-        elevation: 2,
-      },
-    }),
+    borderWidth: 1,
+    borderColor: TripColors.divider,
   },
   pressed: {
     opacity: 0.7,

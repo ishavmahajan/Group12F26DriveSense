@@ -168,11 +168,10 @@ export function useTripSession() {
   }, [completedTrip, saveTrip, accountId]);
 
   // 'idle' until a trip is stopped, then 'saving' until its save finishes
-  const saveStatus: SaveStatus = !completedTrip
-    ? 'idle'
-    : saveResult?.tripKey === completedTrip.start_time
-      ? saveResult.status
-      : 'saving';
+  const currentSaveResult = completedTrip && saveResult?.tripKey === completedTrip.start_time
+    ? saveResult
+    : null;
+  const saveStatus: SaveStatus = completedTrip ? currentSaveResult?.status ?? 'saving' : 'idle';
 
   // Try again after a failed save. Extra taps while a retry is running are ignored.
   //
@@ -273,6 +272,7 @@ export function useTripSession() {
     isRecording,
     // The stopped trip shown under Start/Stop (it has its own Retry)
     currentTripStartTime: completedTrip?.start_time ?? null,
+    currentSavedTripId: currentSaveResult?.status === 'saved' ? currentSaveResult.tripId : null,
     reachedDurationLimit: completedTrip !== null &&
       Date.parse(completedTrip.end_time) - Date.parse(completedTrip.start_time) === MAX_TRIP_DURATION_MS,
     busy,
@@ -289,7 +289,7 @@ export function useTripSession() {
     toggleRecording,
     saveStatus,
     saveWarning,
-    saveError: saveResult?.tripKey === completedTrip?.start_time && saveResult?.status === 'failed' ? saveResult.message : null,
+    saveError: currentSaveResult?.status === 'failed' ? currentSaveResult.message : null,
     // Start Trip stays disabled while the last trip is still saving
     savePending: saveStatus === 'saving',
     retrySave,

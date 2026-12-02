@@ -5,6 +5,8 @@ import { detectDrivingEvents, type ForwardAcceleration } from "./driving-event-d
 import { distanceMetres, normalizeGps, usableGps, type SpeedLimitProvider } from "./road-speed-limits";
 import { assessSpeeding } from "./speeding-detector";
 
+export const GPS_DRIVING_RULE_VERSION = "rules-v4-gps-speeding";
+
 export function scoreFormula(distanceKm: number, acceleration: number, braking: number, speedingSeconds: number) {
   if (![distanceKm, acceleration, braking, speedingSeconds].every(value => Number.isFinite(value) && value >= 0) ||
     !Number.isInteger(acceleration) || !Number.isInteger(braking)) throw new Error("Invalid score metrics.");
@@ -12,6 +14,13 @@ export function scoreFormula(distanceKm: number, acceleration: number, braking: 
     total: 2 * acceleration + 3 * braking + speedingSeconds / 10 };
   if (!Number.isFinite(deductions.total)) throw new Error("Invalid score metrics.");
   return { value: Math.round(Math.max(0, Math.min(100, 100 - deductions.total / Math.max(1, distanceKm)))), deductions };
+}
+
+export function gpsDrivingFormula(distanceKm: number, acceleration: number, braking: number, speedingSeconds: number) {
+  const combined = scoreFormula(distanceKm, acceleration, braking, speedingSeconds);
+  if (speedingSeconds === 0) return combined;
+  const smoothness = scoreFormula(distanceKm, acceleration, braking, 0).value;
+  return { ...combined, value: Math.min(combined.value, Math.max(0, smoothness - 1)) };
 }
 
 type Interval = [number, number];
@@ -88,15 +97,17 @@ export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, opti
     if (options.gpsFallback && reasons.length) {
       const result = assessGpsSpeed(gps, trip.start_time, trip.end_time);
       if (result.value !== null) {
-        const { value, deductions } = scoreFormula(result.distanceKm, result.accelerationEvents, result.brakingEvents, 0);
+        const speedingSeconds = speeding.events.reduce((sum, event) => sum + event.speeding_seconds, 0);
+        const { value, deductions } = gpsDrivingFormula(result.distanceKm, result.accelerationEvents, result.brakingEvents, speedingSeconds);
         return { trip_id: trip.trip_id, source: "rule_based", value,
           scored_at: new Date(now()).toISOString(), details: {
-            engine_version: "drivesense-v1", rule_version: "rules-v3-gps-70", status: "sufficient",
-            reasons: [], deductions, events: [],
+            engine_version: "drivesense-v1", rule_version: GPS_DRIVING_RULE_VERSION, status: "sufficient",
+            reasons: [], deductions, events: speeding.events,
             gps_smoothness: { acceleration_events: result.accelerationEvents, braking_events: result.brakingEvents },
             coverage: { ...coverage, distance_km: result.distanceKm, gps_seconds: result.coverage * coverage.trip_seconds,
               gps_fraction: result.coverage, moving_seconds: result.movingSeconds,
-              motion_seconds: 0, known_limit_seconds: 0, motion_fraction: 0, road_limit_fraction: 0 },
+              motion_seconds: 0, motion_fraction: 0,
+              road_limit_moving_seconds: speeding.coverage.moving_gps_seconds },
           } };
       }
     }
@@ -105,7 +116,7 @@ export function createRuleBasedScoringAdapter(provider: SpeedLimitProvider, opti
       confirmed.filter(event => event.type === "harsh_braking").length,
       speeding.events.reduce((sum, event) => sum + event.speeding_seconds, 0));
     return { trip_id: trip.trip_id, source: "rule_based", value: reasons.length ? null : formula.value,
-      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: options.gpsFallback ? "rules-v3-gps-70" : "rules-v1-proposed",
+      scored_at: new Date(now()).toISOString(), details: { engine_version: "drivesense-v1", rule_version: options.gpsFallback ? GPS_DRIVING_RULE_VERSION : "rules-v1-proposed",
         status: reasons.length ? "insufficient_data" : "sufficient", reasons, deductions: formula.deductions, coverage,
         events: [...detected.events, ...speeding.events].sort((a, b) => a.start_time.localeCompare(b.start_time) || a.type.localeCompare(b.type)) } };
   } };

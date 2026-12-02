@@ -1,6 +1,7 @@
 export type ScoreFailure = 'timeout' | 'rate_limited' | 'service_unavailable' | 'storage_error' |
   'invalid_input' | 'invalid_response' | 'scoring_failed';
 export const retryableScoreFailures: readonly string[] = ['timeout', 'rate_limited', 'service_unavailable', 'storage_error'];
+export const gpsDrivingRuleVersion = 'rules-v4-gps-speeding';
 const failures: readonly string[] = [...retryableScoreFailures, 'invalid_input', 'invalid_response', 'scoring_failed'];
 export const assessmentReasons: Record<string, string> = {
   trip_too_short: 'Record at least one minute of driving.',
@@ -44,7 +45,7 @@ function validDetails(v: unknown, sufficient: boolean): v is AssessmentDetails {
     v.reasons.length > 20 || !v.reasons.every(reason => typeof reason === 'string' && reason.length <= 100) ||
     (sufficient ? v.reasons.length !== 0 : v.reasons.length === 0)) return false;
   const gps = v.gps_smoothness;
-  if (gps !== undefined && (!sufficient || (v.rule_version !== 'rules-v2-gps-fallback' && v.rule_version !== 'rules-v3-gps-70') || !object(gps) ||
+  if (gps !== undefined && (!sufficient || !['rules-v2-gps-fallback', 'rules-v3-gps-70', gpsDrivingRuleVersion].includes(v.rule_version) || !object(gps) ||
     !nonnegative(gps.acceleration_events) || !Number.isSafeInteger(gps.acceleration_events) ||
     !nonnegative(gps.braking_events) || !Number.isSafeInteger(gps.braking_events))) return false;
   const d = v.deductions, c = v.coverage;
@@ -78,7 +79,7 @@ export function parseTripScore(value: unknown, tripId: string): TripScore {
 }
 
 export function needsVersionUpgrade(score: SavedScore): boolean {
-  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== 'rules-v3-gps-70';
+  return score.source !== 'rule_based' || score.details?.engine_version !== 'drivesense-v1' || score.details?.rule_version !== gpsDrivingRuleVersion;
 }
 export function scoringStatusLabel(status: string): string {
   return ({ pending: 'Score queued', processing: 'Scoring in progress', completed: 'Assessment ready',
