@@ -187,6 +187,15 @@ test("strict tolerance and minimum five-second duration use elapsed intervals", 
   assert.equal(event.source, "tomtom");
 });
 
+test("an interrupted run cannot add time to a later qualifying run", () => {
+  const rows = gps(11);
+  rows[4].speed_mps = 10;
+  const events = detectSpeeding(input(rows), limits(rows), now).events;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].start_time, iso(5));
+  assert.equal(events[0].speeding_seconds, 5);
+});
+
 test("three observed seconds below threshold release; recovery padding is not speeding time", () => {
   const rows = gps(25);
   rows.forEach((row, i) => { if (i >= 8 && i <= 12) row.speed_mps = 10; });
