@@ -148,7 +148,13 @@ Connect your phone and PC to the same Wi-Fi network. Sign in to Expo Go and Expo
 
 Use Expo Go for foreground recording. To test GPS while the screen is locked or another app is open, install a native debug build and grant background location access. See the [background GPS setup and phone test](mobile/README.md#background-gps-on-a-phone).
 
-For the scoring demo, open the recorded trip in **History** and check its route and **Driving assessment**. Use a trip with at least 60 seconds of recording, 0.5 km of usable travel, 30 seconds of usable moving time, and 70% usable GPS speed coverage. If scoring is queued, keep the backend running and use **Refresh assessment** to check the result. When TomTom is enabled, check the posted-limit coverage shown in the assessment.
+### Final demo
+
+Record a trip, stop and save it, then open **History → Trip Details** to show the saved route. Open an existing scored trip to show the **Driving assessment** while the new trip is being processed.
+
+When the backend is running with `SCORING_MODE=rule_based` and `AUTO_SCORING_ENABLED=true`, it automatically assesses saved trips from GPS speed readings. A numeric GPS score requires at least 60 seconds of recording, 0.5 km of usable travel, 30 seconds of usable moving time, and 70% usable GPS speed coverage. A recording with too little usable data stays saved and shows **Not enough data to score**. Use **Refresh assessment** if the score is queued.
+
+With TomTom enabled, the assessment includes speeding where a road limit was confidently matched. The app displays the share of usable moving time with matched limits. Without matched limits, it shows GPS speed smoothness when the trip qualifies. Acceleration and braking in this score are estimates from GPS speed changes. Calibrated phone-motion scoring is deferred beyond the final demo.
 
 ## Project folders
 
