@@ -141,7 +141,7 @@ export default function DriveScreen() {
             disabled={buttonDisabled}
             elapsed={stats.duration}
             distance={stats.distance}
-            speed={lastReading?.speed_mps == null ? '—' : stats.speed}
+            speed={stats.speed}
             note={recorderNote}
             onPress={handleTripPress}
           />

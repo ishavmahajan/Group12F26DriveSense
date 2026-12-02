@@ -63,7 +63,7 @@ export function DriveRoutePreview({
             </>
           ) : points.map((point, index) => (
             <View
-              key={point.recorded_at}
+              key={`${point.recorded_at}-${index}`}
               style={[
                 index === 0 || index === points.length - 1 ? styles.dot : styles.tracePoint,
                 index === points.length - 1 && styles.endDot,

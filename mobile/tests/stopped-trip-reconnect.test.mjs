@@ -82,7 +82,7 @@ function fixture({ upload = async () => { throw Error('offline'); }, initialRead
     '@/storage/local-trips': { listLocalTrips: async () => [], async saveLocalTrip(account, trip, id) {
       const key = `${account}/${trip.start_time}`; if (!locals.has(key)) locals.set(key, { clientTripId: id }); return locals.get(key);
     }, async markLocalTripSynced(...args) { synced.push(args); } },
-    '@/utils/trip-metrics': Object.fromEntries(['distanceKm', 'formatClock', 'formatDistanceKm', 'formatSpeedKmh', 'speedKmh'].map(name => [name, () => 0])),
+    '@/utils/trip-metrics': Object.fromEntries(['distanceKm', 'formatClock', 'formatDistanceKm', 'formatSpeedKmh', 'liveSpeedKmh'].map(name => [name, () => 0])),
   }, {
     Date: class extends Date { static now() { return now; } },
     setInterval(fn) { intervals.add(fn); return fn; },
