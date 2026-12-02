@@ -68,7 +68,8 @@ export function detectSpeeding(input: { start_time: string; end_time: string; re
       candidate.speeding_seconds += duration;
       candidate.peak_speed_kph = Math.max(candidate.peak_speed_kph, previous.speed_mps! * 3.6, row.speed_mps! * 3.6);
     } else {
-      continuous = 0;
+      // A short dip can extend an existing event, but cannot join unqualified runs.
+      if (!qualified) { finish(); continue; }
       recovery = under ? recovery + duration : 0;
       if (recovery >= 3) finish();
     }
