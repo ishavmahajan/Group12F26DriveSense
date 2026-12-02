@@ -321,10 +321,18 @@ test("worker does not overlap polls and stop prevents new claims",async()=>{
 });
 
 test("unexpected errors and failed acknowledgements are redacted and remain recoverable",async()=>{
-  const id=await save();let reports=0;
+  const id=await save();
+  const stages: string[] = [];
+  const failedClaim = createScoringWorker({
+    ...jobs,
+    async claim() { throw new Error("private claim details"); },
+  }, service, stage => stages.push(stage));
+  assert.equal(await failedClaim.runOnce(), false);
   const w=createScoringWorker({...jobs,async finish(){return {data:null,error:{message:"private details"}};}},
-    {async runClaimed(){throw new ScoringError(503,"secret","storage_error");}},()=>{reports++;});
-  assert.equal(await w.runOnce(),false);assert.equal(reports,1);assert.equal((await row(id)).state,"leased");
+    {async runClaimed(){throw new ScoringError(503,"secret","storage_error");}},stage => stages.push(stage));
+  assert.equal(await w.runOnce(),false);
+  assert.deepEqual(stages, ["claim", "finish"]);
+  assert.equal((await row(id)).state,"leased");
   await expire(id);await worker().runOnce();assert.equal((await row(id)).state,"done");
 });
 
