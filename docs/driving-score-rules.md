@@ -1,7 +1,28 @@
 # DriveSense scoring rules — AB#85
 
-Status: proposed prototype rules. Thresholds must be checked with
-sample data and phone recordings before being treated as validated.
+## Rules used by the current app
+
+`rules-v4-gps-speeding` uses GPS speed changes to estimate smoothness. A trip
+needs at least 60 seconds of recording, 30 seconds of usable moving time,
+0.5 km of estimated travel, and 70% usable GPS speed coverage. Adjacent speed
+samples must be 0.5–2.5 seconds apart. Intervals implying a speed change faster
+than 12 m/s² are excluded.
+
+The GPS smoothness estimate counts acceleration of at least 3.0 m/s² and
+braking of at least 3.5 m/s² sustained for at least two seconds. It applies
+the distance-adjusted penalties below. When TomTom supplies matched posted
+limits, five continuous seconds above the limit plus 5 km/h qualify a
+speeding event. A short dip can be part of an already confirmed event, but it
+cannot join two runs to reach the five-second minimum. The app shows the
+fraction of usable moving time covered by those limits. A confirmed speeding
+event reduces a positive smoothness score by at least one point.
+
+## Proposed motion-based rules
+
+The remaining sections describe `rules-v1-proposed`. The stored raw motion
+rows do not include verified vehicle orientation or gravity preparation.
+Physical-phone recordings with verified preparation are still needed to
+validate these motion thresholds.
 
 ## 1. Inputs and units
 

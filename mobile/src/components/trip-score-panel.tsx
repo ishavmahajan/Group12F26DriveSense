@@ -15,10 +15,11 @@ export function TripScorePanel({ tripId }: { tripId: string }) {
   const canUpgrade = !!saved && needsVersionUpgrade(saved);
   const gps = details?.gps_smoothness;
   const hasDrivingScore = !!gps && details?.rule_version === gpsDrivingRuleVersion && !!details.coverage.road_limit_fraction;
+  const partialRoadCoverage = hasDrivingScore && details.coverage.road_limit_fraction! < 1;
   const smoothness = gps && details ? Math.max(0, Math.round(
     100 - (details.deductions.acceleration + details.deductions.braking) / Math.max(1, details.coverage.distance_km),
   )) : null;
-  const source = gps ? hasDrivingScore ? 'GPS driving score' : 'GPS speed smoothness' : saved?.source === 'mock' ? 'Demo score' : saved?.source === 'external' ? 'External score' : 'Rule-based assessment';
+  const source = gps ? hasDrivingScore ? partialRoadCoverage ? 'GPS driving score · partial speed-limit coverage' : 'GPS driving score' : 'GPS speed smoothness' : saved?.source === 'mock' ? 'Demo score' : saved?.source === 'external' ? 'External score' : 'Rule-based assessment';
   return (
     <View style={styles.card}>
       <View style={styles.heading}>
@@ -38,7 +39,14 @@ export function TripScorePanel({ tripId }: { tripId: string }) {
           <Text style={styles.section}>Coverage</Text>
           <Text style={styles.copy}>GPS speed data {percent(details.coverage.gps_fraction)} · {details.coverage.distance_km.toFixed(2)} km estimated</Text>
           <Text style={styles.copy}>Posted speed limits {hasDrivingScore ? percent(details.coverage.road_limit_fraction) + ' of usable moving time' : 'unavailable for this score'}</Text>
-          {hasDrivingScore ? <Text style={styles.copy}>Speeding penalties apply where TomTom matched a posted limit.</Text> : null}
+          {hasDrivingScore ?
+            <Text style={styles.copy}>
+              {partialRoadCoverage
+                ? 'Speeding was assessed only where TomTom matched a posted limit. Compliance elsewhere is unknown.'
+                : 'Speeding was assessed against posted limits matched by TomTom.'}
+            </Text> :
+            <Text style={styles.copy}>This score measures changes in GPS speed. Speeding could not be assessed.</Text>}
+          <Text style={styles.copy}>Acceleration and braking are estimated from GPS speed changes.</Text>
         </> : details ? <>
           {details.reasons.map(reason => <Text key={reason} style={styles.copy}>• {assessmentReasons[reason] ?? 'Some driving evidence could not be verified.'}</Text>)}
           <Text style={styles.section}>Coverage</Text>
