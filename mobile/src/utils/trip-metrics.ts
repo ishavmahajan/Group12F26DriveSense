@@ -32,6 +32,30 @@ export function speedKmh(speedMps: number | null | undefined) {
   return speedMps * 3.6;
 }
 
+export function liveSpeedKmh(readings: GpsReading[]): number | null {
+  const latest = readings.at(-1);
+  if (!latest) return null;
+  if (latest.speed_mps != null && Number.isFinite(latest.speed_mps) && latest.speed_mps >= 0) {
+    return speedKmh(latest.speed_mps);
+  }
+
+  const latestTime = Date.parse(latest.recorded_at);
+  let withinAccuracy = false;
+  for (let i = readings.length - 2; i >= 0; i -= 1) {
+    const previous = readings[i];
+    const seconds = (latestTime - Date.parse(previous.recorded_at)) / 1000;
+    if (!Number.isFinite(seconds) || seconds < 1) continue;
+    if (seconds > 10) break;
+    const meters = haversineMeters(previous, latest);
+    const estimate = meters / seconds;
+    if (!Number.isFinite(estimate) || estimate > 80) return null;
+    const uncertainty = Math.max(previous.accuracy_m ?? 0, latest.accuracy_m ?? 0);
+    if (meters > uncertainty) return speedKmh(estimate);
+    withinAccuracy = true;
+  }
+  return withinAccuracy ? 0 : null;
+}
+
 export function formatClock(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(safe / 3600);
@@ -46,6 +70,7 @@ export function formatClock(totalSeconds: number) {
 }
 
 export function formatDistanceKm(km: number) {
+  if (km < 1) return `${Math.round(km * 1000)} m`;
   return `${km.toFixed(1)} km`;
 }
 

@@ -21,7 +21,7 @@ import {
   formatClock,
   formatDistanceKm,
   formatSpeedKmh,
-  speedKmh,
+  liveSpeedKmh,
 } from '@/utils/trip-metrics';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed';
@@ -218,10 +218,11 @@ export function useTripSession() {
   }, [endedAt, isRecording, nowMs, startedAt]);
 
   const lastReading = readings.at(-1) ?? null;
+  const liveSpeed = liveSpeedKmh(readings);
   const stats = {
     distance: formatDistanceKm(distanceKm(readings)),
     duration: formatClock(elapsedSeconds),
-    speed: formatSpeedKmh(speedKmh(lastReading?.speed_mps)),
+    speed: liveSpeed === null ? '—' : formatSpeedKmh(liveSpeed),
   };
 
   async function toggleRecording() {
