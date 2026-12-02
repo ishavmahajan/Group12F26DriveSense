@@ -77,9 +77,14 @@ SUPABASE_PUBLISHABLE_KEY=YOUR_SHARED_PUBLISHABLE_KEY
 SUPABASE_SECRET_KEY=YOUR_SHARED_SECRET_KEY
 NODE_ENV=development
 ENABLE_DEV_TRIP_API=true
+SCORING_MODE=rule_based
+AUTO_SCORING_ENABLED=true
+TOMTOM_SPEED_LIMITS_ENABLED=false
 ```
 
 Ask the project owner for the project URL and both keys. Keep the secret key in `backend/.env` and use the publishable key in the mobile configuration. Keep credentials out of Git. For a physical phone, also add `HOST=0.0.0.0` to `backend/.env` and use a trusted local network. The default bind address, `127.0.0.1`, is for local testing.
+
+To include posted speed limits in the demo, set `TOMTOM_SPEED_LIMITS_ENABLED=true` and add `TOMTOM_API_KEY` to `backend/.env` before starting the backend. Use the team's configured TomTom account. GPS smoothness is available without TomTom when the recording meets the scoring requirements.
 
 Check that the file is ignored:
 
@@ -142,6 +147,8 @@ npx.cmd expo start
 Connect your phone and PC to the same Wi-Fi network. Sign in to Expo Go and Expo CLI with the same Expo account, then scan the QR code. In DriveSense, sign in with the provisioned driver account. Record and stop a short trip, then check that it appears in **History**. This verifies sign-in, driver provisioning, and a database write through the app.
 
 Use Expo Go for foreground recording. To test GPS while the screen is locked or another app is open, install a native debug build and grant background location access. See the [background GPS setup and phone test](mobile/README.md#background-gps-on-a-phone).
+
+For the scoring demo, open the recorded trip in **History** and check its route and **Driving assessment**. Use a trip with at least 60 seconds of recording, 0.5 km of usable travel, 30 seconds of usable moving time, and 70% usable GPS speed coverage. If scoring is queued, keep the backend running and use **Refresh assessment** to check the result. When TomTom is enabled, check the posted-limit coverage shown in the assessment.
 
 ## Project folders
 
