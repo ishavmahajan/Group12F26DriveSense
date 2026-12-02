@@ -13,10 +13,11 @@ import type { TripRepository } from "../src/repositories/trip-repository";
 import type { ScoringRepository } from "../src/repositories/scoring-repository";
 import { createScoringService, ScoringError } from "../src/scoring/scoring-service";
 import { createScoringQueryService } from "../src/scoring/score-query-service";
-import { createRuleBasedScoringAdapter } from "../src/scoring/rule-based-scoring-adapter";
+import { createRuleBasedScoringAdapter, GPS_DRIVING_RULE_VERSION } from "../src/scoring/rule-based-scoring-adapter";
 import { createTomTomSpeedLimitProvider } from "../src/scoring/tomtom-speed-limit-provider";
 import { automaticScoringEnabled, createScoringWorker } from "../src/scoring/scoring-worker";
 import { ScoringProviderError } from "../src/scoring/scoring-provider-error";
+import type { RuleBasedScore } from "../src/types/rule-based-score";
 import type { DrivingScore, ScoringAdapter } from "../src/types/scoring";
 
 const driver = "11111111-1111-4111-8111-111111111111";
@@ -138,6 +139,62 @@ test("online save and duplicate responses produce one durable job without waitin
   assert.equal((await row(id)).state,"done");
   assert.equal(await worker().runOnce(),false);
   assert.deepEqual(await (await request(`/trips/${id}/score`,"POST")).json(),assessment);
+});
+
+test("a queued GPS trip saves and returns the current score with partial posted-limit coverage", async () => {
+  const startMs = Date.parse(start);
+  const readings = Array.from({ length: 61 }, (_, second) => ({
+    recorded_at: new Date(startMs + second * 1000).toISOString(),
+    latitude: 43 + second * 0.0001, longitude: -80,
+    accuracy_m: 8, speed_mps: second === 4 ? 14 : 20,
+  }));
+  const upload = await request("/trip-uploads", "POST", {
+    client_trip_id: randomUUID(), start_time: start, end_time: end,
+    schema_version: 1, expected_gps_count: readings.length, expected_motion_count: 0,
+    metadata: { requested_motion_hz: 10, motion_unit: "g", recording_mode: "foreground",
+      motion_sensor_available_at_start: false, motion_gaps: [] },
+  });
+  assert.equal(upload.status, 201);
+  const { upload_id: uploadId } = await upload.json() as { upload_id: string };
+  const chunk = await request(`/trip-uploads/${uploadId}/chunks/0`, "PUT", { readings, motion_readings: [] });
+  assert.equal(chunk.status, 201);
+  const saved = await request(`/trip-uploads/${uploadId}/finalize`, "POST", {
+    chunk_count: 1, gps_count: readings.length, motion_count: 0,
+  });
+  assert.equal(saved.status, 200);
+  const { trip_id: id } = await saved.json() as { trip_id: string };
+
+  const now = () => Date.parse(end);
+  const provider = createTomTomSpeedLimitProvider({
+    now, enabled: true, apiKey: "test-only-key",
+    async fetcher(_url, options) {
+      const { points } = JSON.parse(String(options?.body)) as { points: { geometry: { type: string; coordinates: number[] } }[] };
+      return Response.json({
+        route: [{ properties: { id: "road-a", elementType: "Road", confidence: 0.95,
+          speedLimits: { value: 50, unit: "kmph", type: "Maximum" } } }],
+        projectedPoints: points.map((point, index) => ({
+          geometry: point.geometry,
+          properties: { routeIndex: 0, snapResult: index <= 10 ? "Matched" : "Unmatched" },
+        })),
+      });
+    },
+  });
+  const adapter = createRuleBasedScoringAdapter(provider, { now, gpsFallback: true });
+  const scoring = createScoringService(repository, adapter, attempts, GPS_DRIVING_RULE_VERSION);
+  assert.equal(await createScoringWorker(jobs, scoring).runOnce(), true);
+  assert.equal((await row(id)).state, "done");
+
+  const response = await request(`/trips/${id}/score`);
+  assert.equal(response.status, 200);
+  const result = await response.json() as { scoring_status: string; score: RuleBasedScore };
+  assert.equal(result.scoring_status, "completed");
+  assert.equal(result.score.value, 99);
+  assert.equal(result.score.details.rule_version, GPS_DRIVING_RULE_VERSION);
+  assert.equal(result.score.details.coverage.road_limit_fraction, 10 / 60);
+  assert.equal(result.score.details.deductions.speeding, 0.5);
+  assert.deepEqual(result.score.details.events.map(event => event.start_time), [readings[5].recorded_at]);
+  assert.equal((await request(`/trips/${id}/score`, "GET", undefined, other)).status, 404);
+  assert.deepEqual(await (await request(`/trips/${id}/score`)).json(), result);
 });
 
 test("offline chunks stay invisible until atomic finalization and resume/retry creates no second job",async()=>{
