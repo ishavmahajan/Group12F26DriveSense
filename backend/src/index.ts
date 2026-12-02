@@ -1,7 +1,7 @@
 import { scoringMode } from "./scoring/scoring-mode";
 import { createScoringJobRepository } from "./repositories/scoring-job-repository";
 import { automaticScoringEnabled, createScoringWorker } from "./scoring/scoring-worker";
-import { createRuleBasedScoringAdapter } from "./scoring/rule-based-scoring-adapter";
+import { createRuleBasedScoringAdapter, GPS_DRIVING_RULE_VERSION } from "./scoring/rule-based-scoring-adapter";
 import { createTomTomSpeedLimitProvider } from "./scoring/tomtom-speed-limit-provider";
 import process from "node:process";
 import { createApp } from "./app";
@@ -35,7 +35,7 @@ const scoringService =
             enabled: process.env.TOMTOM_SPEED_LIMITS_ENABLED === "true",
             apiKey: process.env.TOMTOM_API_KEY, maxRequests: 8, timeoutMs: 8000,
           }), { gpsFallback: true }),
-          scoringAttempts, "rules-v3-gps-70")
+          scoringAttempts, GPS_DRIVING_RULE_VERSION)
       : undefined;
 
 const scoringQueryService = createScoringQueryService(

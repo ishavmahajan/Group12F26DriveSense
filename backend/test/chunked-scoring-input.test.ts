@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createScoringRepository } from "../src/repositories/scoring-repository";
+import { createTripRepository } from "../src/repositories/trip-repository";
 import { validateScoringInput } from "../src/validation/scoring-validation";
 import { validateTripPayload } from "../src/validation/trip-validation";
 
@@ -39,4 +40,25 @@ test("scoring loads all 72k stored motion readings with quality metadata", async
 });
 test("scoring still rejects saved input above the 80k motion limit", () => {
   assert.equal(validateScoringInput({ trip_id: tripId, start_time: start, end_time: end, readings: [gps], motion_readings: Array.from({ length: 80001 }, () => motion) }).ok, false);
+});
+
+test("trip details load all GPS pages while score status reads omit them", async () => {
+  const samples = Array.from({ length: 1200 }, (_, index) => ({ ...gps, longitude: -80 + index / 10000 }));
+  const ranges: Array<[number, number]> = [];
+  const client = { from() {
+    const query = {
+      select: () => query, eq: () => query, not: () => query, order: () => query,
+      maybeSingle: async () => ({ data: { trip_id: tripId, start_time: start, end_time: end }, error: null }),
+      range(from: number, to: number) {
+        ranges.push([from, to]);
+        return { returns: async () => ({ data: samples.slice(from, to + 1), count: samples.length, error: null }) };
+      },
+    };
+    return query;
+  } } as unknown as SupabaseClient;
+  const repository = createTripRepository(client);
+  assert.equal((await repository.findCompleted("driver", tripId, false)).data?.location_readings, undefined);
+  assert.deepEqual(ranges, []);
+  assert.deepEqual((await repository.findCompleted("driver", tripId)).data?.location_readings, samples);
+  assert.deepEqual(ranges, [[0, 999], [1000, 1999]]);
 });

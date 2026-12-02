@@ -64,21 +64,6 @@ export const Spacing = {
 export const BottomTabInset = Platform.select({ ios: 50, android: 80, web: 72 }) ?? 0;
 export const MaxContentWidth = 800;
 
-/** Colors taken from the trip tracker landing screen. */
-export const TripColors = {
-  background: '#F3F5F7',
-  card: '#FFFFFF',
-  text: '#151B28',
-  muted: '#8B95A8',
-  green: '#1B7A48',
-  greenSoft: '#E7F6EE',
-  stat: '#F3F5F7',
-  badge: '#F1F3F5',
-  divider: '#EEF1F4',
-  avatar: '#F4F6F8',
-  avatarBorder: '#E6E9EE',
-} as const;
-
 export const DriveColors = {
   background: '#F6F7F2',
   surface: '#FFFFFF',
@@ -92,4 +77,27 @@ export const DriveColors = {
   panelSecondaryText: '#C3D8CB',
   accent: '#CBF78C',
   accentText: '#172A1E',
+} as const;
+
+export const TripColors = {
+  background: DriveColors.background,
+  card: DriveColors.surface,
+  text: DriveColors.text,
+  muted: DriveColors.secondaryText,
+  green: DriveColors.primary,
+  greenSoft: DriveColors.primarySoft,
+  stat: DriveColors.background,
+  badge: DriveColors.primarySoft,
+  divider: DriveColors.border,
+  avatar: DriveColors.background,
+  avatarBorder: DriveColors.border,
+} as const;
+
+export const ScreenColumn = {
+  width: '100%',
+  maxWidth: 560,
+  alignSelf: 'center',
+  paddingHorizontal: 16,
+  paddingTop: Spacing.three,
+  paddingBottom: BottomTabInset + Spacing.four,
 } as const;

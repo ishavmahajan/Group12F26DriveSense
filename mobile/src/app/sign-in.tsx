@@ -66,6 +66,7 @@ export default function SignInScreen() {
             <SignInHeader />
             <View style={styles.form}>
               <Text accessibilityRole="header" style={styles.title}>Sign in</Text>
+              <Text style={styles.subtitle}>Record drives and review your trips.</Text>
               <View style={styles.fieldGroup}>
                 <Text nativeID="email-label" style={styles.label}>Email</Text>
                 <View style={[styles.field, focused === 'email' && styles.fieldFocused]}>
@@ -159,7 +160,7 @@ function SignInHeader() {
       <Image
         source={require('@/assets/images/sign-in-route.png')}
         style={StyleSheet.absoluteFill}
-        contentFit="fill"
+        contentFit="cover"
         accessible={false}
       />
       <View style={styles.brand}>
@@ -188,7 +189,7 @@ const styles = StyleSheet.create({
   },
   page: {
     width: '100%',
-    maxWidth: 394,
+    maxWidth: 420,
     padding: 11,
     backgroundColor: DriveColors.background,
     borderColor: DriveColors.border,
@@ -214,6 +215,7 @@ const styles = StyleSheet.create({
   brandName: { color: DriveColors.panelText, fontSize: 20, fontWeight: '700', letterSpacing: -0.7 },
   form: { paddingTop: 25, paddingHorizontal: 17, paddingBottom: 19, gap: 15 },
   title: { color: DriveColors.text, fontSize: 32, fontWeight: '700', letterSpacing: -1.3 },
+  subtitle: { color: DriveColors.secondaryText, fontSize: 15, lineHeight: 22, marginTop: -8 },
   fieldGroup: { gap: 6 },
   label: { color: DriveColors.text, fontSize: 13, fontWeight: '700' },
   field: {

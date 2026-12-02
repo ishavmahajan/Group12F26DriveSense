@@ -195,6 +195,37 @@ async function save(data = trip()) {
 }
 const request = (id: string, method = "GET", owner = driver) => fetch(`${url}/trips/${id}/score`, { method, headers: { Authorization: `Bearer ${owner}` } });
 
+test("GPS driving score keeps sustained speeding on verified roads and persists separately from smoothness", async () => {
+  const data = await save();
+  data.readings.forEach(row => { row.speed_mps = 20; });
+  const partial: SpeedLimitProvider = { async lookup(rows) {
+    return (await known.lookup(rows)).map((limit, i) => i <= 5 ? limit : {
+      recorded_at: limit.recorded_at, fetched_at: iso(61), source: "tomtom", status: "unknown", reason: "unmatched",
+    });
+  } };
+  const fallback = (provider: SpeedLimitProvider) => createRuleBasedScoringAdapter(provider, { now: clock, gpsFallback: true });
+  const smooth = await fallback(disabled).score(data) as RuleBasedScore;
+  assert.equal(smooth.value, 100);
+  assert.equal(smooth.details.coverage.road_limit_fraction, 0);
+  assert.deepEqual(smooth.details.events, []);
+  assert.ok(isRuleBasedScore(smooth, data.trip_id));
+
+  const score = await fallback(partial).score(data) as RuleBasedScore;
+  assert.equal(score.value, 99);
+  assert.deepEqual(score.details.gps_smoothness, { acceleration_events: 0, braking_events: 0 });
+  assert.equal(score.details.coverage.road_limit_fraction, 5 / 60);
+  assert.equal(score.details.events.length, 1);
+  assert.equal(score.details.deductions.speeding, 0.5);
+  assert.ok(isRuleBasedScore(score, data.trip_id));
+  assert.equal(isRuleBasedScore({ ...score, value: 100 }, data.trip_id), false);
+
+  const token = randomUUID();
+  assert.equal((await attempts.claim(driver, data.trip_id, token)).data, "claimed");
+  assert.equal((await attempts.complete(driver, token, score)).data, data.trip_id);
+  const body = await (await request(data.trip_id)).json() as { score: RuleBasedScore };
+  assert.deepEqual(body.score, score);
+});
+
 test("HTTP persists and retrieves an owned insufficient assessment with no numeric score", async () => {
   const data = await save();
   const response = await request(data.trip_id, "POST"); assert.equal(response.status, 200);

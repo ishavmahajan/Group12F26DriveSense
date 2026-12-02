@@ -55,7 +55,7 @@ function TabButton({ children, isFocused, ...props }: Omit<TabTriggerSlotProps, 
   const color = isFocused ? TripColors.green : TripColors.muted;
 
   return (
-    <Pressable {...props} style={({ pressed }) => [styles.tabButton, pressed && styles.pressed]}>
+    <Pressable {...props} style={({ pressed }) => [styles.tabButton, isFocused && styles.selected, pressed && styles.pressed]}>
       <SymbolView name={icon} tintColor={color} size={22} />
       <ThemedText type="small" style={{ color, fontSize: 12 }}>
         {children}
@@ -84,10 +84,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   tabButton: {
-    minWidth: 72,
+    minWidth: 84,
+    minHeight: 44,
+    borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 2,
   },
+  selected: { backgroundColor: TripColors.greenSoft },
   pressed: {
     opacity: 0.7,
   },

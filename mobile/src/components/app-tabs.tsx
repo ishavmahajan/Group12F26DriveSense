@@ -6,7 +6,7 @@ export default function AppTabs() {
   return (
     <NativeTabs
       backgroundColor={TripColors.card}
-      indicatorColor={TripColors.card}
+      indicatorColor={TripColors.greenSoft}
       tintColor={TripColors.green}
       labelStyle={{
         color: TripColors.muted,

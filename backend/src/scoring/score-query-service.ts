@@ -13,7 +13,7 @@ export function createScoringQueryService(
 ): ScoringQueryService {
   return {
     async get(driverId, tripId) {
-      const tripResult = await trips.findCompleted(driverId, tripId);
+      const tripResult = await trips.findCompleted(driverId, tripId, false);
 
       if (tripResult.error) {
         throw new ScoringError(503, "Could not retrieve the trip.");

@@ -11,7 +11,7 @@ import { DriveRoutePreview, SavedDriveRoute } from '@/components/drive-route-pre
 import { PendingTripsBanner } from '@/components/pending-trips-banner';
 import { RecentDriveTrips } from '@/components/recent-drive-trips';
 import { TripSaveStatus } from '@/components/trip-save-status';
-import { BottomTabInset, DriveColors, Spacing } from '@/constants/theme';
+import { DriveColors, ScreenColumn } from '@/constants/theme';
 import { useCompletedTrips } from '@/hooks/use-completed-trips';
 import { usePendingTrips, type PendingUploadResult } from '@/hooks/use-pending-trips';
 import { useRecordingAccountId } from '@/hooks/use-recording-account';
@@ -43,6 +43,7 @@ export default function DriveScreen() {
   const {
     isRecording,
     currentTripStartTime,
+    currentSavedTripId,
     reachedDurationLimit,
     busy,
     permissionDenied,
@@ -76,6 +77,19 @@ export default function DriveScreen() {
     ? (recordingInBackground ? 'Background recording: on' : 'Background recording: off (keep the app open)')
     : (reachedDurationLimit ? 'This trip reached the two-hour recording limit.' : 'GPS and motion recording');
   const backgroundPermission = Platform.OS === 'android' ? 'Allow all the time' : 'Always';
+  const hasRoutePoints = readings.length > 0;
+  const localRouteContext = isRecording
+    ? `${readings.length} GPS ${readings.length === 1 ? 'point' : 'points'} recorded`
+    : currentSavedTripId
+      ? `${stats.duration} elapsed · ${stats.distance}`
+      : 'View the map after this trip uploads.';
+
+  function openTrip(tripId: string, view?: 'map') {
+    router.push({
+      pathname: '/history/[tripId]',
+      params: view ? { tripId, view } : { tripId },
+    });
+  }
 
   // Sign out on this phone so the driver can sign in and resume pending uploads.
   async function signInAgain() {
@@ -117,7 +131,7 @@ export default function DriveScreen() {
                   size={17}
                 />
               </View>
-              <Text style={styles.brandName}>DriveSense</Text>
+              <Text style={styles.brandName} accessibilityRole="header">DriveSense</Text>
             </View>
             {uploadStatus ? <Text style={styles.uploadStatus}>{uploadStatus}</Text> : null}
           </View>
@@ -175,13 +189,27 @@ export default function DriveScreen() {
           />
 
           {isRecording || currentTripStartTime ? (
-            <DriveRoutePreview readings={readings} label={isRecording ? 'Current route' : 'Last trip route'} />
+            <DriveRoutePreview
+              readings={readings}
+              label={isRecording ? 'Current route' : 'Last trip route'}
+              context={localRouteContext}
+              emptyMessage={isRecording ? 'Waiting for GPS readings' : 'No GPS readings recorded'}
+              action={!isRecording && currentSavedTripId ? {
+                label: hasRoutePoints ? 'View map' : 'View trip',
+                onPress: () => openTrip(currentSavedTripId, hasRoutePoints ? 'map' : undefined),
+              } : undefined}
+            />
           ) : latestTrip ? (
-            <SavedDriveRoute tripId={latestTrip.trip_id} />
+            <SavedDriveRoute
+              summary={latestTrip}
+              onOpen={showMap => openTrip(latestTrip.trip_id, showMap ? 'map' : undefined)}
+            />
           ) : (
             <DriveRoutePreview
               label="Last trip route"
-              emptyMessage={tripsStatus === 'loading' ? 'Loading trips…' : 'No saved route yet'}
+              emptyMessage={tripsStatus === 'loading' ? 'Loading trips…'
+                : tripsStatus === 'error' ? 'Could not load recent routes'
+                  : 'No saved route yet'}
             />
           )}
 
@@ -189,7 +217,7 @@ export default function DriveScreen() {
             trips={recentTrips}
             status={tripsStatus}
             onShowHistory={() => router.push('/history')}
-            onOpenTrip={tripId => router.push({ pathname: '/history/[tripId]', params: { tripId } })}
+            onOpenTrip={openTrip}
           />
 
           {lastReading || motionUnavailable || motionCapturing || motionReadingCount > 0 ? (
@@ -239,12 +267,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: DriveColors.background },
   safeArea: { flex: 1 },
   content: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingTop: Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
+    ...ScreenColumn,
     gap: 14,
   },
   header: {
@@ -268,7 +291,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandName: { color: DriveColors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.6 },
-  uploadStatus: { color: DriveColors.secondaryText, fontSize: 12, fontWeight: '600' },
+  uploadStatus: { color: DriveColors.primary, backgroundColor: DriveColors.primarySoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, fontSize: 12, fontWeight: '600' },
   permissionMessage: { color: '#A2281C', fontSize: 14, lineHeight: 20 },
   backgroundNotice: { padding: 12, borderRadius: 12, backgroundColor: '#FFF0D6' },
   backgroundNoticeText: { color: '#794815', fontSize: 14, lineHeight: 20 },

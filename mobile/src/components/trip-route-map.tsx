@@ -18,14 +18,12 @@ export function TripRouteMap({ readings }: { readings: GpsReading[] }) {
   return (
     <View>
       <View style={styles.header}>
-        <Text style={styles.title}>Route map</Text>
+        <Text style={styles.title}>GPS route</Text>
         <Text style={styles.meta}>
           {points.length} plotted of {readings.length} GPS points
         </Text>
       </View>
-      <View style={styles.map} accessibilityLabel={`Trip route with ${points.length} GPS points and ${highSpeed.length} high-speed events`}>
-        <View style={[styles.road, styles.roadOne]} />
-        <View style={[styles.road, styles.roadTwo]} />
+      <View style={styles.map} accessibilityLabel={`Trip route with ${points.length} GPS points and ${highSpeed.length} high-speed markers`}>
         {points.map((point, index) => (
           <View key={`${point.recorded_at}-${index}`} style={[styles.routePoint, { left: point.left, top: point.top }]} />
         ))}
@@ -47,13 +45,10 @@ function Marker({ point, label, tone }: { point: PlotPoint; label: string; tone:
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   title: { color: TripColors.text, fontSize: 18, fontWeight: '700' },
   meta: { color: TripColors.muted, fontSize: 12, fontWeight: '600' },
   map: { height: 260, borderRadius: 18, overflow: 'hidden', backgroundColor: '#EAF1E8', position: 'relative' },
-  road: { position: 'absolute', backgroundColor: '#FFFFFF', opacity: 0.85, height: 10, width: '130%' },
-  roadOne: { top: '35%', left: '-15%', transform: [{ rotate: '-18deg' }] },
-  roadTwo: { top: '68%', left: '-12%', transform: [{ rotate: '12deg' }] },
   routePoint: { position: 'absolute', width: 6, height: 6, marginLeft: -3, marginTop: -3, borderRadius: 3, backgroundColor: TripColors.green },
   marker: { position: 'absolute', width: 22, height: 22, marginLeft: -11, marginTop: -11, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
   startMarker: { backgroundColor: '#168A55' },

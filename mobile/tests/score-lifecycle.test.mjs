@@ -55,8 +55,15 @@ test('real, legacy and insufficient assessments retain explicit source and null 
     assert.equal(parseTripScore({ trip_id: id, scoring_status: 'completed', score }, id).score.source, source);
     assert.equal(needsVersionUpgrade(score), true);
   }
-  assert.equal(needsVersionUpgrade(sufficient().score), false);
-  assert.equal(needsVersionUpgrade({ ...sufficient().score, details: { ...sufficient().score.details, rule_version: 'older' } }), true);
+  assert.equal(needsVersionUpgrade(sufficient().score), true);
+  const gps = sufficient();
+  gps.score.details.rule_version = 'rules-v4-gps-speeding';
+  gps.score.details.gps_smoothness = { acceleration_events: 1, braking_events: 0 };
+  gps.score.details.coverage.motion_fraction = 0;
+  assert.equal(parseTripScore(gps, id).score.value, 98);
+  assert.equal(needsVersionUpgrade(gps.score), false);
+  gps.score.details.rule_version = 'rules-v3-gps-70';
+  assert.equal(needsVersionUpgrade(parseTripScore(gps, id).score), true);
   assert.equal(scoringStatusLabel('failed'), 'Scoring failed · trip saved');
 });
 

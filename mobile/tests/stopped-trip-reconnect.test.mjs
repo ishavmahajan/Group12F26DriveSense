@@ -130,8 +130,14 @@ test('returning from background stops an overdue recording even when the timer w
 
 test('the stopped Home trip uploads on reconnect with its saved ID and no duplicate online uploads', async () => {
   const f = fixture({ upload: async n => { if (n === 1) throw Error('offline'); return 'server-trip'; } });
-  await settle(); assert.equal(f.current().saveStatus, 'failed'); f.network(online); await settle();
-  assert.equal(f.current().saveStatus, 'saved'); assert.equal(f.attempts.length, 2);
+  await settle();
+  assert.equal(f.current().saveStatus, 'failed');
+  assert.equal(f.current().currentSavedTripId, null);
+  f.network(online);
+  await settle();
+  assert.equal(f.current().saveStatus, 'saved');
+  assert.equal(f.current().currentSavedTripId, 'server-trip');
+  assert.equal(f.attempts.length, 2);
   assert.equal(f.attempts[0].id, f.attempts[1].id); assert.equal(f.attempts[1].account, 'A');
   assert.equal(f.locals.size, 1); assert.equal(f.synced.length, 1); assert.equal(f.notices(), 1);
   f.network(online); f.current().retrySave(); await settle(); assert.equal(f.attempts.length, 2); f.dispose();

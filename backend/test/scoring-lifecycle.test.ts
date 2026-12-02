@@ -207,13 +207,14 @@ test("retryable failures back off, stop after three runs, and explicit retry is 
   assert.equal(cooldown.headers.get("retry-after"),"60");
 });
 
-test("invalid input and insufficient assessments are terminal and cannot be retried or rescored",async()=>{
+test("invalid input cannot be retried and older insufficient assessments can be upgraded",async()=>{
   const id=await save();
   await worker({async score(){throw new ScoringProviderError("invalid_input","private input");}}).runOnce();
   assert.equal((await row(id)).state,"stopped");assert.equal((await request(`/trips/${id}/score/retry`,"POST")).status,409);
   const raw=await save();await worker().runOnce();
   assert.equal((await row(raw)).state,"done");
-  for(const action of ["retry","rescore"])assert.equal((await request(`/trips/${raw}/score/${action}`,"POST")).status,409);
+  assert.equal((await request(`/trips/${raw}/score/retry`,"POST")).status,409);
+  assert.equal((await request(`/trips/${raw}/score/rescore`,"POST")).status,202);
 });
 
 test("manual and automatic claims share ownership; two workers cannot claim the same trip",async()=>{
